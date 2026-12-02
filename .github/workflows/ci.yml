@@ -59,3 +59,5 @@ jobs:
           name: rails-coverage
           path: coverage/
           if-no-files-found: ignore
+
+# Pre-review validation for this branch.
