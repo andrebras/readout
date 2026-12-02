@@ -26,12 +26,14 @@ class ApplicationController < ActionController::Base
   end
 
   def require_project
-    @project = Project.where(workspace_id: current_user.memberships.select(:workspace_id)).find(params[:project_id])
+    @project = Project.accessible_to(current_user).find(params[:project_id])
     @membership = current_user.memberships.find_by!(workspace_id: @project.workspace_id)
+    @project_role = @project.access_role(@membership, @project.project_grants.find_by(membership: @membership)&.role)
+    raise ActiveRecord::RecordNotFound unless @project_role
   end
 
   def require_editor
-    return if %w[editor admin].include?(@membership.role)
+    return if %w[editor admin].include?(@project_role)
 
     render json: { error: "Project editor access required" }, status: :forbidden
   end

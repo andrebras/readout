@@ -6,6 +6,7 @@
 - [x] Implement the service overview, release comparison, log search, live tail, trace detail, and alert preview.
 - [x] Add workspace roles, project/environment ingestion credentials, and audit records for configuration changes.
 - [x] Add a synthetic Rails rollout, browser smoke scenario, and integration tests.
+- [x] Add the Kubernetes application chart, onboarding diagnostics, and project-specific user grants.
 - [ ] Verify the repository CI run and record the result here.
 
 The first release follows one incident through service health, telemetry, release attribution, and an alert. Readout currently owns the narrow log rule evaluator and calls the same definition for preview and live evaluation. Reconsider HyperDX after verifying a supported self-hosted integration for rule creation, querying, and preview. Deploying both in v0.1 would require another application state store.
@@ -14,7 +15,6 @@ The first release follows one incident through service health, telemetry, releas
 
 - [ ] Install on Publitas staging with real OIDC, a private Collector, and Revolution web and worker telemetry.
 - [ ] Verify notification delivery and recovery in an approved Slack destination. See [staging verification](STAGING.md).
-- [ ] Add a deployment chart for Kubernetes, app onboarding diagnostics, and project-specific user grants.
 - [ ] Prioritize structured exception grouping, external uptime, and broader worker and runtime charts against the staging replay.
 - [ ] Verify production ingest and query capacity, restore and rollback, alert parity, and isolation before taking over paging or onboarding a second company.
 

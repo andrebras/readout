@@ -181,3 +181,7 @@ td { font-size: .9rem; overflow-wrap: anywhere; }
 }
 .key-list { margin-top: 14px; }
 .key-list .panel-heading { border-top: 1px solid var(--line); padding: 6px 0; }
+.checkbox-field, .role-row { display: flex; align-items: center; gap: 7px; color: var(--text); }
+.checkbox-field { width: fit-content; margin: 8px 0; }
+.role-row { padding: 6px 0; border-top: 1px solid var(--line); justify-content: space-between; }
+.role-row select { background: white; border: 1px solid var(--line); border-radius: 6px; color: var(--text); padding: 5px 8px; }

@@ -43,7 +43,7 @@ function App() {
   const relative = { from: new Date(now - duration * 60_000).toISOString(), to: new Date(now).toISOString() }
   const scope = { ...filters, ...(range || relative) }
   const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content
-  const canEdit = preferredWorkspace?.role === "admin" || preferredWorkspace?.role === "editor"
+  const canEdit = project?.role === "admin" || project?.role === "editor"
 
   useEffect(() => {
     if (!project) return
@@ -136,6 +136,7 @@ function App() {
           error={overview?.error} loading={!overview} onSelect={version => { setFilters({ ...filters, version }); navigate("overview") }} />}
         {project && tab === "rules" && <Rules project={project} canEdit={canEdit} initialDraft={ruleDraft} scope={scope} />}
         {preferredWorkspace && tab === "settings" && <Setup workspace={preferredWorkspace} project={project} canEdit={canEdit}
+          onTrace={(id, environment) => { setFilters({ ...filters, environment }); setTrace(id) }}
           onProject={id => { switchProject(id); setRefresh(previous => previous + 1) }} />}
       </div>
     </main>

@@ -1,0 +1,24 @@
+{{- if .Values.worker.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "readout.name" . }}-alerts
+spec:
+  schedule: {{ .Values.worker.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 50
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 115
+      template:
+        spec:
+          restartPolicy: Never
+          {{- include "readout.pod" . | nindent 10 }}
+          containers:
+            - name: alerts
+              {{- include "readout.container" . | nindent 14 }}
+              command: ["bin/rails", "readout:tick"]
+{{- end }}

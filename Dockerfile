@@ -19,7 +19,7 @@ WORKDIR /app
 ENV BUNDLE_DEPLOYMENT=1 BUNDLE_PATH=/usr/local/bundle
 RUN apt-get update && apt-get install -y --no-install-recommends libpq5 ca-certificates \
   && rm -rf /var/lib/apt/lists/* \
-  && groupadd -r readout && useradd --no-log-init -r -g readout -d /app readout
+  && groupadd -g 10001 readout && useradd --no-log-init -u 10001 -g readout -d /app readout
 COPY --from=gems /usr/local/bundle /usr/local/bundle
 COPY --chown=readout:readout . .
 COPY --from=frontend --chown=readout:readout /app/public/assets /app/public/assets

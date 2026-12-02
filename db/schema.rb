@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_02_000000) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_02_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -81,13 +81,24 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_000000) do
     t.index ["user_id"], name: "index_memberships_on_user_id"
     t.index ["workspace_id", "user_id"], name: "index_memberships_on_workspace_id_and_user_id", unique: true
     t.index ["workspace_id"], name: "index_memberships_on_workspace_id"
-    t.check_constraint "role::text = ANY (ARRAY['viewer'::character varying, 'editor'::character varying, 'admin'::character varying]::text[])", name: "membership_role"
+    t.check_constraint "role::text = ANY (ARRAY['viewer'::character varying::text, 'editor'::character varying::text, 'admin'::character varying::text])", name: "membership_role"
+  end
+
+  create_table "project_grants", force: :cascade do |t|
+    t.bigint "project_id", null: false
+    t.bigint "membership_id", null: false
+    t.string "role", null: false
+    t.index ["membership_id"], name: "index_project_grants_on_membership_id"
+    t.index ["project_id", "membership_id"], name: "index_project_grants_on_project_id_and_membership_id", unique: true
+    t.index ["project_id"], name: "index_project_grants_on_project_id"
+    t.check_constraint "role::text = ANY (ARRAY['viewer'::character varying, 'editor'::character varying]::text[])", name: "project_grant_role"
   end
 
   create_table "projects", force: :cascade do |t|
     t.bigint "workspace_id", null: false
     t.string "name", null: false
     t.string "repository_url"
+    t.boolean "restricted", default: false, null: false
     t.index ["workspace_id", "name"], name: "index_projects_on_workspace_id_and_name", unique: true
     t.index ["workspace_id"], name: "index_projects_on_workspace_id"
   end
@@ -111,5 +122,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_000000) do
   add_foreign_key "ingest_keys", "projects"
   add_foreign_key "memberships", "users"
   add_foreign_key "memberships", "workspaces"
+  add_foreign_key "project_grants", "memberships", on_delete: :cascade
+  add_foreign_key "project_grants", "projects"
   add_foreign_key "projects", "workspaces"
 end

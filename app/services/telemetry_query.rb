@@ -50,6 +50,29 @@ class TelemetryQuery
     SQL
   end
 
+  def connection
+    scope = filters.slice("environment")
+    clause, values = where(scope, signal: nil, live: true)
+    counts = @store.select(<<~SQL, values)
+      SELECT signal, count() AS records, max(received_at) AS latest
+      FROM telemetry WHERE #{clause} GROUP BY signal
+    SQL
+    logs, bindings = where(scope, signal: "logs", live: true)
+    candidates = @store.select(<<~SQL, bindings)
+      SELECT trace_id, service FROM telemetry
+      WHERE #{logs} AND trace_id != '' ORDER BY received_at DESC LIMIT 50
+    SQL
+    if candidates.any?
+      traces, trace_bindings = where(scope, signal: "traces", live: true)
+      found = @store.select(<<~SQL, trace_bindings.merge(ids: candidates.pluck("trace_id").uniq.join(","))).first
+        SELECT trace_id FROM telemetry
+        WHERE #{traces} AND has(splitByChar(',', {ids:String}), trace_id) LIMIT 1
+      SQL
+    end
+    example = candidates.find { |item| item["trace_id"] == found&.fetch("trace_id") }
+    { signals: counts, trace_id: example&.fetch("trace_id"), example_service: example&.fetch("service") }
+  end
+
   def log_insights(group)
     clause, values = where(filters, signal: "logs")
     volume = @store.select(<<~SQL, values)

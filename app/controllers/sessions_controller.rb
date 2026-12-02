@@ -11,6 +11,7 @@ class SessionsController < ApplicationController
 
     name = auth.info&.name.to_s.first(100).presence || "Readout user"
     user = User.find_or_create_by!(subject: "#{ENV.fetch('OIDC_ISSUER')}|#{auth.uid}") { |record| record.name = name }
+    user.update!(name: name) unless user.name == name
     sign_in(user)
   end
 

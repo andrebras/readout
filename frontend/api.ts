@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 
-export type Project = { id: number; name: string; repository_url?: string }
+export type Project = { id: number; name: string; repository_url?: string; role: "admin" | "editor" | "viewer"; restricted: boolean }
 export type Workspace = { id: number; name: string; role: "admin" | "editor" | "viewer"; projects: Project[] }
 export type Session = { user: { name: string }; workspaces: Workspace[] }
 export type Filters = {
