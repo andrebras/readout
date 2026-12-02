@@ -27,7 +27,7 @@ The migration hook expects the configuration Secret to exist before installation
 
 ## Verify the pilot
 
-1. Send Revolution staging web and worker telemetry, including a deployment event. Verify request totals against the existing dashboard and check that logs open the right trace and revision.
+1. Send staging Rails web and worker telemetry, including a deployment event. Verify request totals against the existing dashboard and check that logs open the right trace and revision.
 2. Replay `429` and `5xx` traffic on separate revisions. Check the rollout graphs and match alert preview to the live evaluator. Verify actual Slack delivery and recovery using an approved staging destination.
 3. Test two workspaces and two credentials with identical service names. Verify authorization on live queries, traces, alert mutations, project setup, and notification destinations.
 4. Force a Collector and query outage. Confirm that the Rails client keeps serving traffic, operators can see failed ingest or evaluation, and recovery is documented. Exercise an independent uptime check and restore tests before enabling production paging.

@@ -10,7 +10,7 @@ Bundler.require(*Rails.groups)
 module Readout
   class Application < Rails::Application
     config.load_defaults 8.0
-    config.filter_parameters += %i[authorization token password secret code state]
+    config.filter_parameters += %i[authorization token password secret code state text body]
     config.session_store :cookie_store, key: "_readout", same_site: :lax, httponly: true
     config.active_record.schema_format = :ruby
     config.hosts << "readout" if Rails.env.development?
