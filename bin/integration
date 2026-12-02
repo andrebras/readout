@@ -1,0 +1,79 @@
+#!/bin/sh
+# Integration checks: start the Docker Compose stack, run the Rails tests (with the
+# coverage gate) against a separate test database, then drive the demo in Chromium.
+# The stack always stops at the end, and its volumes are removed.
+#
+# It runs as its own Compose project ("readout-ci") on its own loopback ports (13000 for
+# the app, 14317 and 14318 for the Collector), so a running demo and its data are never
+# touched. Set PYTHON to pick the Python that has Playwright (default python3).
+set -eu
+cd "$(dirname "$0")/.."
+
+python=${PYTHON:-python3}
+project=${READOUT_CI_PROJECT:-readout-ci}
+test_db_url=postgresql://readout:local-readout@postgres/readout_test
+export READOUT_HTTP_PORT="${READOUT_HTTP_PORT:-13000}"
+export READOUT_OTLP_GRPC_PORT="${READOUT_OTLP_GRPC_PORT:-14317}"
+export READOUT_OTLP_HTTP_PORT="${READOUT_OTLP_HTTP_PORT:-14318}"
+
+fail() {
+  echo "bin/integration: $*" >&2
+  exit 1
+}
+
+command -v docker >/dev/null 2>&1 ||
+  fail "docker is missing: install Docker Desktop (https://docs.docker.com/get-docker/)"
+docker compose version >/dev/null 2>&1 ||
+  fail "docker compose is missing: install Docker Desktop or the Compose plugin"
+docker info >/dev/null 2>&1 || fail "Docker is not running: start Docker Desktop"
+command -v "$python" >/dev/null 2>&1 || fail "$python is missing: install Python 3"
+"$python" -c "import playwright" >/dev/null 2>&1 ||
+  fail "Playwright for Python is missing: run '$python -m pip install playwright==1.56.0 && $python -m playwright install chromium'"
+command -v perl >/dev/null 2>&1 || fail "perl is missing"
+
+compose() {
+  docker compose -p "$project" "$@"
+}
+
+clickhouse() {
+  compose exec -T clickhouse clickhouse-client --user readout --password local-readout "$@"
+}
+
+finish() {
+  status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "==> Diagnostics (last 80 log lines per service)"
+    compose logs --tail=80 || true
+  fi
+  echo "==> Stopping the Compose stack"
+  compose down -v --remove-orphans >/dev/null 2>&1 || true
+  exit "$status"
+}
+trap finish EXIT
+trap 'exit 130' INT TERM
+
+echo "==> Starting the Compose stack (project $project)"
+compose up --build --wait --wait-timeout 180 ||
+  fail "the stack did not start. Is another run using ports $READOUT_HTTP_PORT, $READOUT_OTLP_GRPC_PORT or $READOUT_OTLP_HTTP_PORT?"
+
+echo "==> Rails tests with the coverage gate"
+# The test database lives next to the demo's: rename the ClickHouse database in the schema.
+perl -pe 's/\breadout\b/readout_test/g' infra/clickhouse.sql | clickhouse --multiquery
+compose exec -T -e RAILS_ENV=test -e DATABASE_URL="$test_db_url" readout bin/rails db:prepare
+compose exec -T -e RAILS_ENV=test -e DATABASE_URL="$test_db_url" -e READOUT_CLICKHOUSE_TEST=1 \
+  readout bundle exec ruby test/readout_test.rb
+
+echo "==> Copying the coverage report to ./coverage"
+rm -rf coverage
+compose cp readout:/app/coverage ./coverage
+
+echo "==> Browser smoke test (Chromium)"
+"$python" script/sample_telemetry.py --endpoint "http://127.0.0.1:$READOUT_OTLP_HTTP_PORT"
+rows=0
+for _ in $(seq 1 30); do
+  rows=$(clickhouse --query "SELECT uniq(signal) FROM readout.telemetry WHERE signal IN ('metrics', 'traces', 'deployment')")
+  [ "$rows" = 3 ] && break
+  sleep 1
+done
+[ "$rows" = 3 ] || fail "sample telemetry did not arrive: found $rows of 3 signal types"
+READOUT_URL="http://127.0.0.1:$READOUT_HTTP_PORT" "$python" script/browser_smoke.py
