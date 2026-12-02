@@ -1,6 +1,7 @@
 # Checks once a week for newer versions of the Ruby gems, npm packages, GitHub Actions
-# and Docker images this project uses, and groups each kind into a single pull request
-# so updates arrive as few PRs as possible.
+# and Docker images this project uses. Minor and patch updates of each kind are grouped
+# into a single pull request. Major updates can break things, so each one arrives as its
+# own pull request and can't hold back the safe updates.
 version: 2
 updates:
   - package-ecosystem: bundler
@@ -10,6 +11,7 @@ updates:
     groups:
       ruby-gems:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
     commit-message:
       prefix: "chore(deps)"
 
@@ -20,6 +22,11 @@ updates:
     groups:
       npm-packages:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      # TypeScript 7 is not supported by typescript-eslint yet. Upgrade on purpose.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore(deps)"
 
@@ -30,6 +37,7 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
     commit-message:
       prefix: "ci(deps)"
 
@@ -41,6 +49,7 @@ updates:
     groups:
       docker-images:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
     commit-message:
       prefix: "chore(deps)"
 
@@ -52,5 +61,10 @@ updates:
     groups:
       compose-images:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      # A Postgres major upgrade needs a data migration (18+ also moves the data directory).
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "chore(deps)"
