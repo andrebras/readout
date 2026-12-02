@@ -2,6 +2,7 @@ import { ArrowRight, Bell, GitCommitHorizontal, ListFilter } from "lucide-react"
 import { timeLabel, timestamp, type Filters, type Overview, type Project, type RuleMetric } from "../api"
 import { Chart, chartColors, type Point, type Range, type Series } from "../chart"
 import { Field, Heading, Notice } from "./common"
+import { ReleaseFindings } from "./regressions"
 
 const charts = [
   { title: "Server error rate", field: "errors", unit: "%", status: "5xx", metric: "error_rate" },
@@ -21,6 +22,8 @@ type OverviewProps = {
   zoom: (range: Range) => void
   investigate: (at: number, status: string) => void
   openLogs: () => void
+  openRegressionLogs: (service: string, route: string, status: string) => void
+  openTrace: (id: string) => void
   onAlert?: (metric: RuleMetric) => void
 }
 
@@ -35,6 +38,8 @@ export function OverviewPage({
   zoom,
   investigate,
   openLogs,
+  openRegressionLogs,
+  openTrace,
   onAlert,
 }: OverviewProps) {
   const data = overview?.data
@@ -195,6 +200,14 @@ export function OverviewPage({
       </div>
       {overview?.error && <Notice error>{overview.error}</Notice>}
       {!overview && <Notice>Loading service telemetry…</Notice>}
+      {filters.version && compare && filters.version !== compare && (
+        <ReleaseFindings
+          project={project}
+          query={{ ...filters, ...range, compare }}
+          openLogs={openRegressionLogs}
+          openTrace={openTrace}
+        />
+      )}
       <div className="stats">
         {cards.map((card) => (
           <article className="stat" key={card.label}>

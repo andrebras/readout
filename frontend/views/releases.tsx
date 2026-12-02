@@ -106,7 +106,7 @@ export function Deployments({
   releases: Release[]
   error?: string
   loading: boolean
-  onSelect: (version: string) => void
+  onSelect: (release: Release, baseline?: Release) => void
 }) {
   return (
     <>
@@ -146,7 +146,22 @@ export function Deployments({
                   </a>
                 )}
                 {release.version && (
-                  <button className="secondary" onClick={() => onSelect(release.version)}>
+                  <button
+                    className="secondary"
+                    onClick={() =>
+                      onSelect(
+                        release,
+                        releases
+                          .slice(index + 1)
+                          .find(
+                            (earlier) =>
+                              earlier.service === release.service &&
+                              earlier.version &&
+                              earlier.version !== release.version,
+                          ),
+                      )
+                    }
+                  >
                     Investigate <ArrowRight size={14} />
                   </button>
                 )}

@@ -33,6 +33,10 @@ class TelemetryController < ApplicationController
     render json: TelemetryQuery.new(@project, { "environment" => params[:environment], "from" => (now - 15.minutes).iso8601 }, now: now).connection
   end
 
+  def regressions
+    render json: ReleaseRegression.new(query, params[:compare]).report
+  end
+
   def releases
     render json: { releases: query.releases }
   end

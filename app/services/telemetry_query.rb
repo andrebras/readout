@@ -40,6 +40,48 @@ class TelemetryQuery
     }
   end
 
+  def release_routes(candidate, baseline)
+    clause, values = where(filters.slice("environment", "service", "route"), signal: "metrics")
+    rows = @store.select(<<~SQL, values.merge(candidate: candidate, baseline: baseline))
+      SELECT service, route, version, status, metric_bounds,
+        sum(metric_count) AS requests, sumForEach(metric_buckets) AS buckets
+      FROM telemetry WHERE #{clause} AND version IN ({candidate:String}, {baseline:String}) AND route != ''
+        AND name = 'http.server.request.duration' AND status >= 100
+        AND JSONExtractString(attributes, 'readout.temporality') = '1'
+        AND JSONExtractString(attributes, 'unit') = 's'
+      GROUP BY service, route, version, status, metric_bounds LIMIT 12001
+    SQL
+    raise ArgumentError, "Choose a narrower time range or a specific service" if rows.size > 12_000
+
+    rows.group_by { |row| row.values_at("service", "route", "version") }.map do |(service, route, version), samples|
+      histogram_summary(samples).merge(service: service, route: route, version: version)
+    end
+  end
+
+  def release_errors(candidate, baseline)
+    clause, values = where(filters.slice("environment", "service"), signal: nil, use_time: false)
+    values = values.merge(candidate: candidate, baseline: baseline,
+      start_ms: (start_at.to_r * 1000).to_i, end_ms: (end_at.to_r * 1000).to_i)
+    @store.select(<<~SQL, values)
+      WITH fromUnixTimestamp64Milli({start_ms:Int64}) AS window_start,
+        fromUnixTimestamp64Milli({end_ms:Int64}) AS window_end,
+        occurred_at >= window_start AS in_window,
+        if(trace_id = '', toString(event_id), trace_id) AS occurrence
+      SELECT service, JSONExtractString(attributes, 'exception.type') AS type,
+        JSONExtractString(attributes, 'readout.exception.frame') AS frame,
+        uniqExactIf(occurrence, in_window AND version = {candidate:String}) AS candidate_count,
+        uniqExactIf(occurrence, in_window AND version = {baseline:String}) AS baseline_count,
+        toBool(countIf(NOT in_window) > 0) AS seen_before,
+        argMaxIf(trace_id, occurred_at, in_window AND version = {candidate:String} AND trace_id != '') AS sample_trace_id
+      FROM telemetry WHERE #{clause} AND signal IN ('logs', 'exception') AND type != ''
+        AND occurred_at >= window_start - INTERVAL 7 DAY AND occurred_at < window_end
+        AND (NOT in_window OR version IN ({candidate:String}, {baseline:String}))
+      GROUP BY service, type, frame
+      HAVING candidate_count > 0 AND baseline_count = 0
+      ORDER BY candidate_count DESC, service, type, frame LIMIT 60
+    SQL
+  end
+
   def logs(live: false)
     clause, values = where(filters, signal: "logs", live: live)
     order = live ? "received_at" : "occurred_at"

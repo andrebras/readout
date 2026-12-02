@@ -5,7 +5,7 @@
 | Workflow | In `main` | Open work |
 | --- | --- | --- |
 | Connect a project | Workspace users and project roles, ingestion credentials, Collector configuration, and connection diagnostics | Guided setup for Rails structured logs, Sidekiq metrics, and infrastructure metrics |
-| Investigate a rollout | Requests, HTTP `5xx` and `429`, p95, release comparison, deploy overlays, live and historical logs, and correlated trace detail | p50 and p99 latency, route ranking by impact, saved investigation views, and grouping logs by custom attributes such as throttle rule |
+| Investigate a rollout | Requests, HTTP `5xx` and `429`, p95, release comparison with ranked route changes and release-specific errors, deploy overlays, live and historical logs, and correlated trace detail | p50 and p99 latency, saved investigation views, and grouping logs by custom attributes such as throttle rule |
 | Investigate errors | Exceptions grouped by service, type, and normalized application frame, with first and last occurrence and trace evidence | Mute and resolve controls |
 | Investigate runtime and workers | Pod working set and limit, CPU usage, RSS, Ruby heap and GC, restarts and OOM events, and Sidekiq queue-level metrics | CPU throttling and job-class drilldowns |
 | Check uptime | OpenTelemetry HTTP probe input, endpoint history, and availability alerts | Verify probes and ingestion from an independent network in staging |
@@ -29,3 +29,7 @@ Locally, `bin/integration` runs as its own Compose project (`readout-ci`) on por
 - [ ] Verify peak ingest and query capacity, restore and rollback, alert parity, and workspace isolation before relying on the system for production paging.
 
 See [staging instructions](STAGING.md).
+
+## Release comparison
+
+Open **Deployments** and investigate a release to compare it with the most recent earlier deployment visible for the same service. You can also choose two releases in **Overview**. Readout compares the same environment and time range using HTTP request histograms. Each route needs at least 20 requests on both releases. It highlights rises of at least one percentage point in server errors when they account for at least two additional errors, latency rises of at least 25% and 50 milliseconds at p95, and increases in throttling separately. Error groups are compared within the window, with a seven-day lookback for previously seen errors.

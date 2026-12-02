@@ -266,6 +266,19 @@ function App() {
               zoom={setRange}
               investigate={investigate}
               openLogs={() => navigate("logs")}
+              openTrace={setTrace}
+              openRegressionLogs={(service, route, status) => {
+                setRange(range || relative)
+                setFilters({
+                  ...defaults,
+                  environment: filters.environment,
+                  version: filters.version,
+                  service,
+                  route,
+                  status,
+                })
+                navigate("logs")
+              }}
               onAlert={canEdit ? openMetricAlert : undefined}
             />
           )}
@@ -295,8 +308,9 @@ function App() {
               releases={overview?.data?.deployments || []}
               error={overview?.error}
               loading={!overview}
-              onSelect={(version) => {
-                setFilters({ ...filters, version })
+              onSelect={(release, baseline) => {
+                setFilters({ ...filters, service: release.service, version: release.version, route: "" })
+                setCompare(baseline?.version || "")
                 navigate("overview")
               }}
             />

@@ -887,3 +887,7 @@ td {
   color: var(--text);
   padding: 5px 8px;
 }
+
+.release-summary {
+  margin: 0 13px 10px;
+}

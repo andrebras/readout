@@ -23,6 +23,7 @@ Rails.application.routes.draw do
       put "access/:user_id", to: "projects#update_grant"
       get "logs", to: "telemetry#logs"
       get "traces/:trace_id", to: "telemetry#trace"
+      get "regressions", to: "telemetry#regressions"
       get "releases", to: "telemetry#releases"
       get "rules", to: "rules#index"
       post "rules/preview", to: "rules#preview"
