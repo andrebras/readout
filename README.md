@@ -1,42 +1,54 @@
 # Readout
 
-OpenTelemetry observability for Rails teams. Compare releases, follow logs into traces and grouped exceptions, watch pod and Sidekiq health, and preview log, metric and uptime alerts.
+Self-hosted, OpenTelemetry-native observability for Rails teams. Compare production releases, follow a spike to the requests and jobs affected, and preview an alert using the same evaluator that will run it.
 
-## Run locally
+[Try the demo](#try-the-demo) · [Connect an app](#connect-an-app) · [Deploy Readout](docs/STAGING.md) · [Contribute](CONTRIBUTING.md) · [Release scope](docs/BUILD.md)
 
-Requires Docker Compose and Python 3.
+## Try the demo
+
+You’ll need Docker with Compose and Python 3. From a checkout of this repository, run:
 
 ```sh
 docker compose up --build --wait
 python3 script/sample_telemetry.py
 ```
 
-Open [Readout on localhost](http://127.0.0.1:3000) and choose **Open demo workspace**. The sample contains a canary that throttles requests and raises server errors on a subset of routes. Open **Logs**, select **429**, open a matching log and its trace, then use **Create alert** to preview a rule. The demo also runs a local HTTP probe. The demo endpoints bind to loopback.
+Open [Readout on localhost](http://127.0.0.1:3000) and select **Open demo workspace**. The sample app has two releases. The canary throttles some publication requests and raises server errors on a subset of routes.
 
-## Connect a service
+1. In **Overview**, select the canary release and compare it with the previous release. Click a `5xx` or `429` spike to narrow the log search to that time range.
+2. Open a matching log and follow its trace to the deployment revision. **Errors** shows the related exception groups. **Uptime** shows the demo’s HTTP probe.
+3. In **Logs**, select **Create alert** and run the historical preview. Try grouping by release and adjusting the threshold. In **Overview**, use the bell beside a chart to preview a metric alert.
 
-1. An administrator adds a project in **Setup**. Add its GitHub repository to get links from revisions to commits.
-2. An editor creates an ingestion credential for that project and environment. The token is shown once and can be revoked in **Setup**.
-3. Point instrumented services at an OpenTelemetry Collector using OTLP. The included Collector config receives HTTP and gRPC and exports OTLP/HTTP JSON to Readout with the project credential. Use one trusted Collector pipeline per destination project and environment.
-4. In **Setup → Verify telemetry**, choose the environment and make a test request to see incoming logs, metrics, and traces. Open the example correlated trace when it is available.
-5. Send standard resource attributes such as `service.name` and `service.version`. For deploy markers, use [the deployment event example](script/deployment_event.py). Readout assigns the environment from the ingestion credential.
+Use **Refresh** if you open Readout while sample telemetry is still arriving. The demo exposes its app and OTLP ports on loopback. Run `docker compose down` when you’re done to stop it and retain the demo data.
 
-Readout connects log and trace records through OpenTelemetry trace IDs. It supports metric gauges, sums, and explicit histograms. The request overview uses delta `http.server.request.duration` histograms with HTTP status and normalized route attributes where available. It labels an observed-span fallback because sampling affects the counts. Live Tail polls for recently ingested events and shows the latest 150 matches. The historical log chart and top groups run server-side over the selected time range.
+## What you can do
 
-Workspace members can have viewer, editor, or administrator access. An administrator can restrict a project and grant access to specific workspace members in **Setup**.
+| Workflow | Available today |
+| --- | --- |
+| Investigate a rollout | Compare request volume, HTTP `5xx`, `429`, and p95 latency across releases. Open matching traces from a spike and follow commit or CI links from deployment details. |
+| Investigate a request | Search logs, group by supported fields, follow arrivals in Live Tail, and open trace waterfalls and grouped exceptions. |
+| Monitor runtime and workers | See pod memory and limits, CPU, RSS, Ruby heap and GC, container restarts and OOMs, and Sidekiq queue and job metrics when exporters supply them. |
+| Configure alerts | Preview log-count and absence rules, HTTP metric thresholds, gauge rules, and uptime rules. Select a project-scoped Slack destination when configured. |
+| Give teams access | Create projects, scope and revoke ingestion credentials, and grant workspace or restricted-project access. |
 
-## Rails tracing quick start
+See the [release tracker](docs/BUILD.md) for missing product features and deployment checks.
 
-For a Rails service without tracing, add the OpenTelemetry SDK, OTLP exporter, and Rails instrumentation to the Gemfile.
+## Connect an app
+
+1. In **Setup**, create a project and generate an ingestion credential for its environment. A GitHub repository URL enables commit links for Git SHA revisions.
+2. Send logs, metrics, and traces to an OpenTelemetry Collector over OTLP. The supplied [Collector configuration](infra/collector.yml) accepts HTTP and gRPC. It exports OTLP/HTTP JSON to Readout with the project credential. Configure one trusted export pipeline per project and environment.
+3. Set `service.name` and `service.version` in the emitting service. Put trace and span IDs in structured request logs to enable correlation. Use the [deployment event script](script/deployment_event.py) to publish rollout markers.
+4. Send a test request, then select **Setup → Verify telemetry** to check which signals arrived and open an example correlated trace.
+
+### Add Rails tracing
+
+Add the following to the Rails application’s Gemfile and run `bundle install`.
 
 ```ruby
 gem "opentelemetry-sdk"
 gem "opentelemetry-exporter-otlp"
 gem "opentelemetry-instrumentation-rails"
-# Add opentelemetry-instrumentation-sidekiq for worker processes.
 ```
-
-Configure the SDK in an initializer and enable the integrations installed by the app.
 
 ```ruby
 # config/initializers/opentelemetry.rb
@@ -45,12 +57,24 @@ OpenTelemetry::SDK.configure do |config|
 end
 ```
 
-Set `OTEL_SERVICE_NAME` and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to the Collector’s HTTP traces endpoint, for example `http://127.0.0.1:4318/v1/traces` in the local demo. Set `OTEL_RESOURCE_ATTRIBUTES=service.version=<commit-sha>` or add that value to the app’s existing resource attributes. Enable the Sidekiq integration in worker processes when installed.
+Set `OTEL_SERVICE_NAME`, add `service.version=<commit-sha>` to `OTEL_RESOURCE_ATTRIBUTES`, and set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to the Collector’s HTTP traces endpoint. The demo endpoint is `http://127.0.0.1:4318/v1/traces`. For Sidekiq tracing, install the Sidekiq instrumentation and enable it in the worker. Use your log forwarder and application or infrastructure exporters for the other signals. [OpenTelemetry Ruby guide](https://opentelemetry.io/docs/languages/ruby/getting-started/) · [Runtime and worker metrics](docs/STAGING.md#external-uptime-and-runtime-telemetry)
 
-For logs, forward structured records with the same service and version plus the current trace and span IDs. For pod memory and worker metrics, configure the Collector to scrape the corresponding application and infrastructure exporters. See [the OpenTelemetry Ruby guide](https://opentelemetry.io/docs/languages/ruby/getting-started/) and the [Collector chart documentation](https://opentelemetry.io/docs/platforms/kubernetes/helm/collector/).
+## Architecture and deployment
 
-## Development and rollout
+```mermaid
+flowchart LR
+  A["Rails services and HTTP probes"] --> C["OpenTelemetry Collector"]
+  C --> R["Readout"]
+  R --> H["ClickHouse telemetry"]
+  R --> P["PostgreSQL configuration"]
+```
 
-- [Build status and release gates](docs/BUILD.md)
-- [Staging configuration and verification](docs/STAGING.md)
-- [License](LICENSE)
+Readout uses Rails for authorization, queries, and alert evaluation. React renders the investigation UI. The web app and scheduled alert worker use the same evaluator for previews, firing, and recovery.
+
+Start with Compose for evaluation. For a shared installation, see the [Helm and staging guide](docs/STAGING.md) for external storage, OIDC, a private Collector, and notification configuration.
+
+## Contributing and support
+
+Open a [GitHub issue](https://github.com/andrebras/readout/issues) for a bug or feature proposal. Include the Readout revision and a minimal example using synthetic or redacted telemetry. See [Contributing](CONTRIBUTING.md) for local checks and pull requests.
+
+Readout is licensed under the [MIT License](LICENSE).
