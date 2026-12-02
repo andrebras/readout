@@ -67,3 +67,8 @@ yarn-debug.log*
 /storage/*
 !/storage/.keep
 /public/uploads
+
+# Readout generated snippets and local runtime artifacts.
+/.idea/
+/script/__pycache__/
+/preprocessed_configs/

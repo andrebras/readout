@@ -1,0 +1,81 @@
+name: readout
+x-readout: &readout
+  build: .
+  environment:
+    RAILS_ENV: development
+    DATABASE_URL: postgresql://readout:local-readout@postgres/readout_development
+    CLICKHOUSE_URL: http://clickhouse:8123
+    CLICKHOUSE_USER: readout
+    CLICKHOUSE_PASSWORD: local-readout
+    READOUT_DEMO: "1"
+    READOUT_DEMO_INGEST_TOKEN: ro_local_demo_collector_only_5Fe8R3N7tK2
+  depends_on:
+    postgres:
+      condition: service_healthy
+    clickhouse:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: readout_development
+      POSTGRES_USER: readout
+      POSTGRES_PASSWORD: local-readout
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U readout -d readout_development"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    volumes:
+      - postgres:/var/lib/postgresql/data
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8.12.129
+    environment:
+      CLICKHOUSE_USER: readout
+      CLICKHOUSE_PASSWORD: local-readout
+      CLICKHOUSE_DB: readout
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    volumes:
+      - clickhouse:/var/lib/clickhouse
+      - ./infra/clickhouse.sql:/docker-entrypoint-initdb.d/01-readout.sql:ro
+      - ./infra/clickhouse-local.xml:/etc/clickhouse-server/config.d/readout-local.xml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user readout --password local-readout --query 'EXISTS TABLE readout.telemetry' | grep -q '^1$'"]
+      interval: 4s
+      timeout: 3s
+      retries: 25
+  readout:
+    <<: *readout
+    ports:
+      - "127.0.0.1:3000:3000"
+    command: ["sh", "-ec", "bin/rails db:prepare db:seed && exec bundle exec puma -b tcp://0.0.0.0:3000"]
+    healthcheck:
+      test: ["CMD", "ruby", "-rnet/http", "-e", "abort unless Net::HTTP.get_response(URI('http://127.0.0.1:3000/up')).is_a?(Net::HTTPSuccess)"]
+      interval: 5s
+      timeout: 3s
+      retries: 25
+  worker:
+    <<: *readout
+    depends_on:
+      readout:
+        condition: service_healthy
+    command: ["sh", "-ec", "while true; do bin/rails readout:tick; sleep 60; done"]
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.137.0
+    environment:
+      READOUT_OTLP_ENDPOINT: http://readout:3000
+      READOUT_INGEST_TOKEN: ro_local_demo_collector_only_5Fe8R3N7tK2
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./infra/collector.yml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    depends_on:
+      readout:
+        condition: service_healthy
+
+volumes:
+  postgres:
+  clickhouse:

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Readout · Observability</title>
+  <%= csrf_meta_tags %>
+  <link rel="icon" href="/readout.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/readout.css">
+</head>
+<body>
+  <% if @signed_in %>
+    <div id="readout"><p class="boot-message">Loading Readout…</p></div>
+    <script type="module" src="/assets/readout.js"></script>
+  <% else %>
+    <main class="signin">
+      <img alt="" src="/readout.svg" width="48" height="48">
+      <h1>Readout</h1>
+      <p>Investigate production with OpenTelemetry.</p>
+      <% if @oidc %><%= button_to "Continue with SSO", "/auth/openid_connect", method: :post, class: "primary" %><% end %>
+      <% if @demo %><%= button_to "Open demo workspace", "/session/demo", method: :post, class: "primary" %><% end %>
+      <% unless @oidc || @demo %><p>Sign-in is unavailable. Configure an identity provider to continue.</p><% end %>
+    </main>
+  <% end %>
+</body>
+</html>
