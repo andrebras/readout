@@ -12,6 +12,7 @@ require "rails/test_help"
 require_relative "test_helpers/workspace_test_helper"
 require_relative "test_helpers/session_test_helper"
 require_relative "test_helpers/otlp_test_helper"
+require_relative "test_helpers/fake_store"
 
 # Tests run in one process: ClickHouse is not rolled back between tests, so each test relies on
 # fresh PostgreSQL project IDs, and SimpleCov measures the whole suite in one place.
