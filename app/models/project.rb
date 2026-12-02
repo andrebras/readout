@@ -8,7 +8,9 @@ class Project < ApplicationRecord
     memberships = user.memberships
     projects = arel_table
     admin_workspaces = memberships.where(role: "admin").select(:workspace_id)
-    granted_projects = ProjectGrant.where(membership_id: memberships.select(:id)).select(:project_id)
+    # A grant counts only through a membership of the project's own workspace.
+    granted_projects = ProjectGrant.joins(:membership, :project).where(membership_id: memberships.select(:id))
+      .where(Membership.arel_table[:workspace_id].eq(projects[:workspace_id])).select(:project_id)
     where(workspace_id: memberships.select(:workspace_id)).where(
       projects[:restricted].eq(false).or(projects[:workspace_id].in(admin_workspaces.arel))
         .or(projects[:id].in(granted_projects.arel))

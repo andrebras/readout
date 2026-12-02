@@ -38,6 +38,14 @@ class ProjectTest < ActiveSupport::TestCase
     assert_not_includes Project.accessible_to(@user), @other
   end
 
+  test "a grant through a membership of another workspace does not open a restricted project" do
+    @other.update!(restricted: true)
+    @other.workspace.memberships.create!(user: @user, role: "viewer")
+    ProjectGrant.new(project: @other, membership: @membership, role: "editor").save!(validate: false)
+
+    assert_not_includes Project.accessible_to(@user), @other
+  end
+
   test "the project role comes from the workspace unless the project is restricted" do
     assert_equal "editor", @project.access_role(@membership, nil)
     assert_equal "editor", @project.access_role(@membership, "viewer")
