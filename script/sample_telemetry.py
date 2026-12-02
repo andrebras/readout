@@ -228,6 +228,31 @@ def main():
                         },
                     }
                 )
+        for name, unit, value in (
+            ("readout.instance.memory.usage", "By", 500 * 1024**2),
+            ("readout.instance.memory.limit", "By", 1024**3),
+            ("readout.instance.cpu.utilization", "1", 0.25),
+            ("solid_queue.queue.ready", "{job}", 17),
+            ("solid_queue.queue.oldest_ready_age", "s", 90),
+            ("solid_queue.queue.failed", "{job}", 2),
+        ):
+            metrics[BASE, "jobs-machine-1", "rails-jobs"].append(
+                {
+                    "name": name,
+                    "unit": unit,
+                    "gauge": {
+                        "dataPoints": [
+                            {
+                                "timeUnixNano": ts(base + minute * 60),
+                                "asDouble": value,
+                                "attributes": attrs(**{"messaging.destination.name": "default"})
+                                if name.startswith("solid_queue.")
+                                else [],
+                            }
+                        ]
+                    },
+                }
+            )
         for queue in ("default", "publications"):
             for name, amount in (
                 ("sidekiq.queue.size", runtime_rng.randrange(5, 65)),

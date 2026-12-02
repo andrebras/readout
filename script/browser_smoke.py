@@ -17,6 +17,11 @@ with sync_playwright() as runner:
     if screenshot := os.environ.get("READOUT_SCREENSHOT"):
         page.screenshot(path=screenshot, full_page=True)
     expect(page.get_by_role("heading", name="Pod CPU usage")).to_be_visible()
+    expect(page.get_by_role("heading", name="Memory by instance")).to_be_visible()
+    expect(page.get_by_role("heading", name="Instance CPU usage")).to_be_visible()
+    expect(page.get_by_role("heading", name="Solid Queue ready jobs")).to_be_visible()
+    expect(page.get_by_role("heading", name="Oldest ready Solid Queue job")).to_be_visible()
+    expect(page.get_by_role("heading", name="Solid Queue unresolved failures")).to_be_visible()
     expect(page.get_by_role("heading", name="Sidekiq jobs processed")).to_be_visible()
     page.get_by_role("button", name="Errors", exact=True).click()
     expect(page.get_by_text("ActiveRecord::ConnectionTimeoutError", exact=True)).to_be_visible()

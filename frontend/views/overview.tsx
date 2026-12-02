@@ -106,7 +106,7 @@ export function OverviewPage({
   const pods = Array.from(new Set(memory.map((row) => row.pod))).slice(0, 5)
   const memorySeries: Series[] = pods.flatMap((pod, index) =>
     Array.from(new Set(memory.filter((row) => row.pod === pod).map((row) => row.name))).map((name) => ({
-      name: `${pod} · ${name.includes("limit") ? "limit" : "working set"}`,
+      name: `${pod} · ${name.includes("limit") ? "limit" : name.endsWith(".usage") ? "usage" : "working set"}`,
       points: memory
         .filter((row) => row.pod === pod && row.name === name)
         .map((row) => [Number(row.bucket) * 1000, Number(row.bytes) / 1024 ** 2]),
@@ -117,6 +117,7 @@ export function OverviewPage({
   const runtime = data?.runtime || []
   const runtimeCharts = [
     { key: "k8s.pod.cpu.usage", label: "Pod CPU usage", unit: " cores", scale: 1 },
+    { key: "readout.instance.cpu.utilization", label: "Instance CPU usage", unit: "%", scale: 0.01 },
     { key: "process.memory.usage", label: "Process RSS", unit: " MiB", scale: 1024 ** 2 },
     { key: "ruby.gc.heap.live_slots", label: "Ruby heap live slots", unit: "", scale: 1 },
     { key: "ruby.gc.duration", label: "Ruby GC duration", unit: " s", scale: 1 },
@@ -124,14 +125,17 @@ export function OverviewPage({
     { key: "readout.k8s.container.oom.events", label: "Container OOM events", unit: "", scale: 1 },
   ]
   const jobs = (data?.jobs || []).filter((row) => row.queue)
-  const queues = Array.from(new Set(jobs.map((row) => row.queue))).slice(0, 5)
+
   const queueCharts = [
-    { key: "size", label: "Sidekiq queue depth", unit: "" },
+    { key: "sidekiq.queue.size", label: "Sidekiq queue depth", unit: "" },
     { key: "latency", label: "Oldest Sidekiq job", unit: " s" },
-    { key: "processed", label: "Sidekiq jobs processed", unit: "/min" },
-    { key: "failed", label: "Sidekiq jobs failed", unit: "/min" },
-    { key: "retried", label: "Sidekiq jobs retried", unit: "/min" },
-    { key: "duration.p95", label: "Sidekiq job duration · p95", unit: " ms" },
+    { key: "sidekiq.jobs.processed", label: "Sidekiq jobs processed", unit: "/min" },
+    { key: "sidekiq.jobs.failed", label: "Sidekiq jobs failed", unit: "/min" },
+    { key: "sidekiq.jobs.retried", label: "Sidekiq jobs retried", unit: "/min" },
+    { key: "sidekiq.job.duration.p95", label: "Sidekiq job duration · p95", unit: " ms" },
+    { key: "solid_queue.queue.ready", label: "Solid Queue ready jobs", unit: "" },
+    { key: "solid_queue.queue.oldest_ready_age", label: "Oldest ready Solid Queue job", unit: " s" },
+    { key: "solid_queue.queue.failed", label: "Solid Queue unresolved failures", unit: "" },
   ]
 
   return (
@@ -270,7 +274,9 @@ export function OverviewPage({
       {memorySeries.length > 0 && (
         <section className="panel chart-panel runtime">
           <div className="panel-heading">
-            <h3>Pod memory</h3>
+            <h3>
+              {memory.some((row) => row.name.startsWith("readout.instance.")) ? "Memory by instance" : "Pod memory"}
+            </h3>
           </div>
           <div className="legend">
             {memorySeries.map((series) => (
@@ -281,7 +287,7 @@ export function OverviewPage({
             ))}
           </div>
           <Chart
-            label="Pod working set and memory limit"
+            label="Memory usage and limit by instance"
             series={memorySeries}
             markers={markers}
             range={range}
@@ -334,13 +340,16 @@ export function OverviewPage({
       {jobs.length > 0 && (
         <div className="chart-grid runtime">
           {queueCharts
-            .filter((config) => jobs.some((row) => row.name.endsWith(config.key)))
+            .filter((config) => jobs.some((row) => row.name === config.key))
             .map((config) => {
-              const series: Series[] = queues.map((queue, index) => ({
+              const plottedQueues = Array.from(
+                new Set(jobs.filter((row) => row.name === config.key).map((row) => row.queue)),
+              ).slice(0, 5)
+              const series: Series[] = plottedQueues.map((queue, index) => ({
                 name: queue,
                 color: chartColors[index],
                 points: jobs
-                  .filter((row) => row.queue === queue && row.name.endsWith(config.key))
+                  .filter((row) => row.queue === queue && row.name === config.key)
                   .map((row) => [Number(row.bucket) * 1000, Number(row.value)]),
               }))
               return (

@@ -274,7 +274,8 @@ class TelemetryQuery
     @store.select(<<~SQL, values)
       SELECT toUnixTimestamp(toStartOfMinute(occurred_at)) AS bucket, pod, name, max(value) AS bytes
       FROM telemetry WHERE #{clause}
-        AND name IN ('k8s.pod.memory.working_set', 'k8s.pod.memory_limit', 'k8s.pod.memory.limit') AND pod != ''
+        AND name IN ('k8s.pod.memory.working_set', 'k8s.pod.memory_limit', 'k8s.pod.memory.limit',
+          'readout.instance.memory.usage', 'readout.instance.memory.limit') AND pod != ''
       GROUP BY bucket, pod, name ORDER BY bucket ASC LIMIT 12000
     SQL
   end
@@ -285,7 +286,8 @@ class TelemetryQuery
       SELECT toUnixTimestamp(toStartOfMinute(occurred_at)) AS bucket, pod, name, max(value) AS value
       FROM telemetry WHERE #{clause} AND pod != ''
         AND name IN ('k8s.pod.cpu.usage', 'process.memory.usage', 'ruby.gc.heap.live_slots',
-          'ruby.gc.duration', 'k8s.container.restart_count', 'readout.k8s.container.oom.events')
+          'ruby.gc.duration', 'k8s.container.restart_count', 'readout.k8s.container.oom.events',
+          'readout.instance.cpu.utilization')
       GROUP BY bucket, pod, name ORDER BY bucket ASC LIMIT 12000
     SQL
   end
@@ -298,7 +300,8 @@ class TelemetryQuery
         JSONExtractString(attributes, 'messaging.destination.name') AS queue, name, max(value) AS value
       FROM telemetry WHERE #{clause}
         AND name IN ('sidekiq.queue.size', 'sidekiq.queue.latency', 'sidekiq.jobs.processed',
-          'sidekiq.jobs.failed', 'sidekiq.jobs.retried', 'sidekiq.job.duration.p95')
+          'sidekiq.jobs.failed', 'sidekiq.jobs.retried', 'sidekiq.job.duration.p95',
+          'solid_queue.queue.ready', 'solid_queue.queue.oldest_ready_age', 'solid_queue.queue.failed')
       GROUP BY bucket, queue, name ORDER BY bucket ASC LIMIT 12000
     SQL
   end
