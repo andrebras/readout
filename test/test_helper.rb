@@ -4,7 +4,7 @@ require "simplecov"
 SimpleCov.start do
   enable_coverage :branch
   cover "app/**/*.rb"
-  minimum_coverage line: 70, branch: 45
+  minimum_coverage line: 85, branch: 62
 end
 
 require_relative "../config/environment"
