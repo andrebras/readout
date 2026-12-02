@@ -2,7 +2,7 @@ name: Readout CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "codex/validate-release-regressions"]
 
 permissions:
   contents: read
