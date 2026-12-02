@@ -65,7 +65,7 @@ echo "==> Rails tests with the coverage gate"
 perl -pe 's/\breadout\b/readout_test/g' infra/clickhouse.sql | clickhouse --multiquery
 compose exec -T -e RAILS_ENV=test -e DATABASE_URL="$test_db_url" readout bin/rails db:prepare
 compose exec -T -e RAILS_ENV=test -e DATABASE_URL="$test_db_url" -e READOUT_CLICKHOUSE_TEST=1 \
-  readout bundle exec ruby test/readout_test.rb
+  readout bin/rails test
 
 echo "==> Copying the coverage report to ./coverage"
 rm -rf coverage

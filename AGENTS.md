@@ -18,7 +18,7 @@ infra/             ClickHouse schema (clickhouse.sql) and OpenTelemetry Collecto
 charts/readout/    Helm chart for Kubernetes installs
 lib/tasks/         readout:tick (alert worker), readout:grant and readout:revoke
 script/            demo telemetry, deployment events and the browser smoke test
-test/              Rails integration tests (readout_test.rb)
+test/              Rails tests by area (controllers, services, integration), run with bin/rails test
 docs/              release tracker (BUILD.md) and staging guide (STAGING.md)
 ```
 
