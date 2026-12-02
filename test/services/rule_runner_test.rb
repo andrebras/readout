@@ -27,4 +27,22 @@ class RuleRunnerTest < ActiveSupport::TestCase
     assert_equal "ok", rule.reload.status
     assert_equal %w[firing ok], rule.alert_transitions.order(:id).pluck(:status)
   end
+
+  test "a rule that cannot be evaluated does not stop the others, and disabled or evaluated rules are skipped" do
+    skip "Set READOUT_CLICKHOUSE_TEST=1 with the ClickHouse test schema" unless ENV["READOUT_CLICKHOUSE_TEST"] == "1"
+
+    now = Time.current.change(sec: 0)
+    rules = {
+      broken: { definition: LogRule.normalize({}).merge("filters" => { "status" => "200" }) },
+      disabled: { definition: LogRule.normalize({}), enabled: false, status: "disabled" },
+      evaluated: { definition: LogRule.normalize({}), status: "ok", evaluated_at: now },
+      healthy: { definition: LogRule.normalize({}) }
+    }.to_h { |name, attributes| [ name, @project.alert_rules.create!(user: @user, name: name, **attributes) ] }
+
+    RuleRunner.new(at: now).run
+    assert_equal({ broken: "pending", disabled: "disabled", evaluated: "ok", healthy: "no_data" },
+      rules.transform_values { |rule| rule.reload.status })
+    assert_nil rules.fetch(:broken).evaluated_at
+    assert_equal now, rules.fetch(:healthy).evaluated_at
+  end
 end
