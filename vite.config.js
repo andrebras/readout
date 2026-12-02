@@ -13,8 +13,9 @@ export default defineConfig({
           if (id.includes("/node_modules/zrender/")) return "chart-renderer"
           if (id.includes("/node_modules/echarts/")) return "charts"
         },
-        assetFileNames: (asset) => asset.names.some((name) => name.endsWith(".css")) ? "readout.css" : "[name]-[hash][extname]"
-      }
-    }
-  }
+        assetFileNames: (asset) =>
+          asset.names.some((name) => name.endsWith(".css")) ? "readout.css" : "[name]-[hash][extname]",
+      },
+    },
+  },
 })

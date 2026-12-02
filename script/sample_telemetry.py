@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Send a reproducible synthetic Rails rollout through an OTLP Collector."""
+
 import argparse
 import json
 import random
@@ -9,7 +10,7 @@ from collections import defaultdict
 
 BASE = "58a51d27cd469fe102b3311fcc1843c38f4d0c87"
 CANARY = "c9bae27aea69c30f62caf719be92a7d919e6a10c"
-BOUNDS = [.05, .1, .2, .4, .75, 1.5]
+BOUNDS = [0.05, 0.1, 0.2, 0.4, 0.75, 1.5]
 
 
 def value(item):
@@ -23,8 +24,16 @@ def attrs(**items):
 
 
 def resource(version, pod, service="rails-storefront"):
-    return {"attributes": attrs(**{"service.name": service, "service.version": version,
-                                    "k8s.pod.name": pod, "deployment.environment.name": "production"})}
+    return {
+        "attributes": attrs(
+            **{
+                "service.name": service,
+                "service.version": version,
+                "k8s.pod.name": pod,
+                "deployment.environment.name": "production",
+            }
+        )
+    }
 
 
 def ts(seconds):
@@ -33,8 +42,12 @@ def ts(seconds):
 
 def span(trace_id, span_id, when, duration, name, kind, attributes, parent=None):
     item = {
-        "traceId": trace_id, "spanId": span_id, "name": name, "kind": kind,
-        "startTimeUnixNano": ts(when), "endTimeUnixNano": ts(when + duration),
+        "traceId": trace_id,
+        "spanId": span_id,
+        "name": name,
+        "kind": kind,
+        "startTimeUnixNano": ts(when),
+        "endTimeUnixNano": ts(when + duration),
         "attributes": attrs(**attributes),
     }
     if parent:
@@ -44,9 +57,13 @@ def span(trace_id, span_id, when, duration, name, kind, attributes, parent=None)
 
 def log(trace_id, span_id, when, message, status, attributes):
     return {
-        "timeUnixNano": ts(when), "severityText": "ERROR" if status >= 500 else "WARN" if status == 429 else "INFO",
-        "eventName": "rails.request.completed", "body": {"stringValue": message},
-        "attributes": attrs(**attributes), "traceId": trace_id, "spanId": span_id,
+        "timeUnixNano": ts(when),
+        "severityText": "ERROR" if status >= 500 else "WARN" if status == 429 else "INFO",
+        "eventName": "rails.request.completed",
+        "body": {"stringValue": message},
+        "attributes": attrs(**attributes),
+        "traceId": trace_id,
+        "spanId": span_id,
     }
 
 
@@ -59,11 +76,17 @@ def send(endpoint, signal, items):
     batch = []
     for (revision, pod, service), records in items.items():
         for start in range(0, len(records), 96):
-            batch.append({"resource": resource(revision, pod, service),
-                          scope_key: [{"scope": {"name": "readout.demo"}, entries_key: records[start:start + 96]}]})
+            batch.append(
+                {
+                    "resource": resource(revision, pod, service),
+                    scope_key: [{"scope": {"name": "readout.demo"}, entries_key: records[start : start + 96]}],
+                }
+            )
     for start in range(0, len(batch), 2):
-        data = json.dumps({resource_key: batch[start:start + 2]}).encode()
-        request = urllib.request.Request(f"{endpoint}/v1/{signal}", data=data, headers={"Content-Type": "application/json"})
+        data = json.dumps({resource_key: batch[start : start + 2]}).encode()
+        request = urllib.request.Request(
+            f"{endpoint}/v1/{signal}", data=data, headers={"Content-Type": "application/json"}
+        )
         with urllib.request.urlopen(request, timeout=15) as result:
             reply = json.load(result)
             details = reply.get("partialSuccess", {})
@@ -101,66 +124,142 @@ def main():
             trace_id = f"{rng.getrandbits(128):032x}"
             span_id = f"{rng.getrandbits(64):016x}"
             distributions[key, route, status].append(duration)
-            caption = {200: "Request completed", 429: "Publication rate limit reached", 500: "Database pool checkout timed out"}[status]
-            error_attributes = {
-                "exception.type": "ActiveRecord::ConnectionTimeoutError",
-                "exception.message": "Database pool checkout timed out",
-                "exception.stacktrace": "/srv/store/app/services/publications/lookup.rb:48:in `call'",
-            } if status == 500 else {}
+            caption = {
+                200: "Request completed",
+                429: "Publication rate limit reached",
+                500: "Database pool checkout timed out",
+            }[status]
+            error_attributes = (
+                {
+                    "exception.type": "ActiveRecord::ConnectionTimeoutError",
+                    "exception.message": "Database pool checkout timed out",
+                    "exception.stacktrace": "/srv/store/app/services/publications/lookup.rb:48:in `call'",
+                }
+                if status == 500
+                else {}
+            )
             logs[key].append(log(trace_id, span_id, when, caption, status, {**attr, **error_attributes}))
             if status != 200 or index % 8 == 0:
                 root_span = span(trace_id, span_id, when, duration, f"POST {route}", 2, attr)
                 if error_attributes:
-                    root_span["events"] = [{"name": "exception", "timeUnixNano": ts(when + .01),
-                                            "attributes": attrs(**error_attributes)}]
+                    root_span["events"] = [
+                        {"name": "exception", "timeUnixNano": ts(when + 0.01), "attributes": attrs(**error_attributes)}
+                    ]
                 traces[key].append(root_span)
                 database_span = f"{rng.getrandbits(64):016x}"
-                traces[key].append(span(trace_id, database_span, when + .013, duration * .7,
-                                        "ActiveRecord connection checkout", 1, {"db.system.name": "postgresql"}, span_id))
+                traces[key].append(
+                    span(
+                        trace_id,
+                        database_span,
+                        when + 0.013,
+                        duration * 0.7,
+                        "ActiveRecord connection checkout",
+                        1,
+                        {"db.system.name": "postgresql"},
+                        span_id,
+                    )
+                )
         for (key, route, status), durations in distributions.items():
             bucket_counts = [0] * (len(BOUNDS) + 1)
             for duration in durations:
                 bucket_counts[next((i for i, bound in enumerate(BOUNDS) if duration <= bound), len(BOUNDS))] += 1
-            metrics[key].append({"name": "http.server.request.duration", "unit": "s", "histogram": {
-                "aggregationTemporality": 1, "dataPoints": [{
-                    "timeUnixNano": ts(base + minute * 60 + 50), "startTimeUnixNano": ts(base + minute * 60),
-                    "attributes": attrs(**{"http.route": route, "http.response.status_code": status}),
-                    "count": str(len(durations)), "sum": sum(durations), "explicitBounds": BOUNDS,
-                    "bucketCounts": [str(count) for count in bucket_counts],
-                }],
-            }})
+            metrics[key].append(
+                {
+                    "name": "http.server.request.duration",
+                    "unit": "s",
+                    "histogram": {
+                        "aggregationTemporality": 1,
+                        "dataPoints": [
+                            {
+                                "timeUnixNano": ts(base + minute * 60 + 50),
+                                "startTimeUnixNano": ts(base + minute * 60),
+                                "attributes": attrs(**{"http.route": route, "http.response.status_code": status}),
+                                "count": str(len(durations)),
+                                "sum": sum(durations),
+                                "explicitBounds": BOUNDS,
+                                "bucketCounts": [str(count) for count in bucket_counts],
+                            }
+                        ],
+                    },
+                }
+            )
         for pod in ("web-main-1", "web-main-2", "web-canary-b" if minute >= 25 else "web-main-3"):
             key = (CANARY if pod == "web-canary-b" else BASE, pod, service)
-            for name, size in (("k8s.pod.memory.working_set", (480 + rng.randrange(60) + max(minute - 25, 0) * (16 if pod == "web-canary-b" else 0)) * 1024**2),
-                               ("k8s.pod.memory_limit", 1024**3)):
-                metrics[key].append({"name": name, "unit": "By", "gauge": {"dataPoints": [{
-                    "timeUnixNano": ts(base + minute * 60), "asInt": str(size),
-                }]}})
+            for name, size in (
+                (
+                    "k8s.pod.memory.working_set",
+                    (480 + rng.randrange(60) + max(minute - 25, 0) * (16 if pod == "web-canary-b" else 0)) * 1024**2,
+                ),
+                ("k8s.pod.memory_limit", 1024**3),
+            ):
+                metrics[key].append(
+                    {
+                        "name": name,
+                        "unit": "By",
+                        "gauge": {
+                            "dataPoints": [
+                                {
+                                    "timeUnixNano": ts(base + minute * 60),
+                                    "asInt": str(size),
+                                }
+                            ]
+                        },
+                    }
+                )
             for name, unit, amount in (
-                ("k8s.pod.cpu.usage", "{cpu}", .1 + runtime_rng.random() * .6),
+                ("k8s.pod.cpu.usage", "{cpu}", 0.1 + runtime_rng.random() * 0.6),
                 ("process.memory.usage", "By", 350 * 1024**2 + runtime_rng.randrange(1024**2)),
                 ("ruby.gc.heap.live_slots", "{slot}", 92000 + runtime_rng.randrange(16000)),
-                ("ruby.gc.duration", "s", .004 + runtime_rng.random() * .010),
+                ("ruby.gc.duration", "s", 0.004 + runtime_rng.random() * 0.010),
                 ("k8s.container.restart_count", "{restart}", 1 if pod == "web-canary-b" and minute >= 39 else 0),
                 ("readout.k8s.container.oom.events", "{event}", 1 if pod == "web-canary-b" and minute == 39 else 0),
             ):
-                metrics[key].append({"name": name, "unit": unit, "gauge": {"dataPoints": [{
-                    "timeUnixNano": ts(base + minute * 60), "asDouble": amount,
-                }]}})
+                metrics[key].append(
+                    {
+                        "name": name,
+                        "unit": unit,
+                        "gauge": {
+                            "dataPoints": [
+                                {
+                                    "timeUnixNano": ts(base + minute * 60),
+                                    "asDouble": amount,
+                                }
+                            ]
+                        },
+                    }
+                )
         for queue in ("default", "publications"):
             for name, amount in (
-                ("sidekiq.queue.size", runtime_rng.randrange(5, 65)), ("sidekiq.queue.latency", runtime_rng.randrange(1, 23)),
-                ("sidekiq.jobs.processed", runtime_rng.randrange(20, 70)), ("sidekiq.jobs.failed", runtime_rng.randrange(5)),
-                ("sidekiq.jobs.retried", runtime_rng.randrange(9)), ("sidekiq.job.duration.p95", runtime_rng.randrange(90, 670)),
+                ("sidekiq.queue.size", runtime_rng.randrange(5, 65)),
+                ("sidekiq.queue.latency", runtime_rng.randrange(1, 23)),
+                ("sidekiq.jobs.processed", runtime_rng.randrange(20, 70)),
+                ("sidekiq.jobs.failed", runtime_rng.randrange(5)),
+                ("sidekiq.jobs.retried", runtime_rng.randrange(9)),
+                ("sidekiq.job.duration.p95", runtime_rng.randrange(90, 670)),
             ):
-                metrics[BASE, "jobs-main-1", "rails-jobs"].append({"name": name, "gauge": {"dataPoints": [{
-                    "timeUnixNano": ts(base + minute * 60), "asInt": str(amount),
-                    "attributes": attrs(**{"messaging.destination.name": queue}),
-                }]}})
+                metrics[BASE, "jobs-main-1", "rails-jobs"].append(
+                    {
+                        "name": name,
+                        "gauge": {
+                            "dataPoints": [
+                                {
+                                    "timeUnixNano": ts(base + minute * 60),
+                                    "asInt": str(amount),
+                                    "attributes": attrs(**{"messaging.destination.name": queue}),
+                                }
+                            ]
+                        },
+                    }
+                )
     for minute, version, kind, pod in ((1, BASE, "Full rollout", "web-main-1"), (25, CANARY, "Canary", "web-canary-b")):
-        logs[version, pod, service].append({"timeUnixNano": ts(base + minute * 60),
-            "eventName": "deployment.completed", "body": {"stringValue": kind + " completed"},
-            "attributes": attrs(**{"readout.rollout.kind": kind})})
+        logs[version, pod, service].append(
+            {
+                "timeUnixNano": ts(base + minute * 60),
+                "eventName": "deployment.completed",
+                "body": {"stringValue": kind + " completed"},
+                "attributes": attrs(**{"readout.rollout.kind": kind}),
+            }
+        )
     send(args.endpoint, "metrics", metrics)
     send(args.endpoint, "traces", traces)
     send(args.endpoint, "logs", logs)

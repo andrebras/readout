@@ -1,7 +1,11 @@
 import os
-from playwright.sync_api import sync_playwright, expect
+
+from playwright.sync_api import expect, sync_playwright
+
 with sync_playwright() as runner:
-    browser = runner.chromium.launch(executable_path=os.environ.get("CHROMIUM_BIN"), args=["--no-sandbox", "--disable-dev-shm-usage"])
+    browser = runner.chromium.launch(
+        executable_path=os.environ.get("CHROMIUM_BIN"), args=["--no-sandbox", "--disable-dev-shm-usage"]
+    )
     page = browser.new_page(viewport={"width": 1365, "height": 940})
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -74,4 +78,6 @@ with sync_playwright() as runner:
     expect(page.get_by_role("heading", name="Service overview")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     assert not errors, errors
-    print("Browser passed: dashboard, log filter, live tail, trace, historical preview, rule save, deployments and mobile width.")
+    print(
+        "Browser passed: dashboard, log filter, live tail, trace, historical preview, rule save, deployments and mobile width."
+    )
