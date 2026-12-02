@@ -39,6 +39,10 @@ clickhouse() {
   compose exec -T clickhouse clickhouse-client --user readout --password local-readout "$@"
 }
 
+# Checked before the teardown trap is set, so a refused run never stops the other run's stack.
+[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$project")" ] ||
+  fail "Compose project $project is already running (another bin/ci run?). Wait for it, or stop it with 'docker compose -p $project down -v'"
+
 finish() {
   status=$?
   if [ "$status" -ne 0 ]; then
