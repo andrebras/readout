@@ -2,7 +2,7 @@
 
 Self-hosted, OpenTelemetry-native observability for Rails teams. Compare production releases, follow a spike to the requests and jobs affected, and preview an alert using the same evaluator that will run it.
 
-[Try the demo](#try-the-demo) · [Connect an app](#connect-an-app) · [Deploy Readout](docs/STAGING.md) · [Contribute](CONTRIBUTING.md) · [Release scope](docs/BUILD.md)
+[Try the demo](#try-the-demo) · [Connect an app](#connect-an-app) · [Deploy Readout](docs/STAGING.md) · [Contribute](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [Release scope](docs/BUILD.md)
 
 ## Try the demo
 
@@ -75,6 +75,6 @@ Start with Compose for evaluation. For a shared installation, see the [Helm and 
 
 ## Contributing and support
 
-Open a [GitHub issue](https://github.com/andrebras/readout/issues) for a bug or feature proposal. Include the Readout revision and a minimal example using synthetic or redacted telemetry. See [Contributing](CONTRIBUTING.md) for local checks and pull requests.
+Open a [GitHub issue](https://github.com/andrebras/readout/issues) for a bug or feature proposal. Include the Readout revision and a minimal example using synthetic or redacted telemetry. See [Contributing](CONTRIBUTING.md) for local checks and pull requests, and the [changelog](CHANGELOG.md) for notable changes. Coding agents should read [AGENTS.md](AGENTS.md). Report security problems privately, as [SECURITY.md](SECURITY.md) explains, never in a public issue.
 
 Readout is licensed under the [MIT License](LICENSE).
