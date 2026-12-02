@@ -76,6 +76,7 @@ def main():
     parser.add_argument("--endpoint", default="http://127.0.0.1:4318")
     args = parser.parse_args()
     rng = random.Random(31)
+    runtime_rng = random.Random(11)
     now = time.time()
     base = int(now // 60) * 60 - 44 * 60
     logs, traces, metrics = (defaultdict(list) for _ in range(3))
@@ -101,9 +102,18 @@ def main():
             span_id = f"{rng.getrandbits(64):016x}"
             distributions[key, route, status].append(duration)
             caption = {200: "Request completed", 429: "Publication rate limit reached", 500: "Database pool checkout timed out"}[status]
-            logs[key].append(log(trace_id, span_id, when, caption, status, attr))
+            error_attributes = {
+                "exception.type": "ActiveRecord::ConnectionTimeoutError",
+                "exception.message": "Database pool checkout timed out",
+                "exception.stacktrace": "/srv/store/app/services/publications/lookup.rb:48:in `call'",
+            } if status == 500 else {}
+            logs[key].append(log(trace_id, span_id, when, caption, status, {**attr, **error_attributes}))
             if status != 200 or index % 8 == 0:
-                traces[key].append(span(trace_id, span_id, when, duration, f"POST {route}", 2, attr))
+                root_span = span(trace_id, span_id, when, duration, f"POST {route}", 2, attr)
+                if error_attributes:
+                    root_span["events"] = [{"name": "exception", "timeUnixNano": ts(when + .01),
+                                            "attributes": attrs(**error_attributes)}]
+                traces[key].append(root_span)
                 database_span = f"{rng.getrandbits(64):016x}"
                 traces[key].append(span(trace_id, database_span, when + .013, duration * .7,
                                         "ActiveRecord connection checkout", 1, {"db.system.name": "postgresql"}, span_id))
@@ -126,8 +136,23 @@ def main():
                 metrics[key].append({"name": name, "unit": "By", "gauge": {"dataPoints": [{
                     "timeUnixNano": ts(base + minute * 60), "asInt": str(size),
                 }]}})
+            for name, unit, amount in (
+                ("k8s.pod.cpu.usage", "{cpu}", .1 + runtime_rng.random() * .6),
+                ("process.memory.usage", "By", 350 * 1024**2 + runtime_rng.randrange(1024**2)),
+                ("ruby.gc.heap.live_slots", "{slot}", 92000 + runtime_rng.randrange(16000)),
+                ("ruby.gc.duration", "s", .004 + runtime_rng.random() * .010),
+                ("k8s.container.restart_count", "{restart}", 1 if pod == "web-canary-b" and minute >= 39 else 0),
+                ("readout.k8s.container.oom.events", "{event}", 1 if pod == "web-canary-b" and minute == 39 else 0),
+            ):
+                metrics[key].append({"name": name, "unit": unit, "gauge": {"dataPoints": [{
+                    "timeUnixNano": ts(base + minute * 60), "asDouble": amount,
+                }]}})
         for queue in ("default", "publications"):
-            for name, amount in (("sidekiq.queue.size", rng.randrange(5, 65)), ("sidekiq.queue.latency", rng.randrange(1, 23))):
+            for name, amount in (
+                ("sidekiq.queue.size", runtime_rng.randrange(5, 65)), ("sidekiq.queue.latency", runtime_rng.randrange(1, 23)),
+                ("sidekiq.jobs.processed", runtime_rng.randrange(20, 70)), ("sidekiq.jobs.failed", runtime_rng.randrange(5)),
+                ("sidekiq.jobs.retried", runtime_rng.randrange(9)), ("sidekiq.job.duration.p95", runtime_rng.randrange(90, 670)),
+            ):
                 metrics[BASE, "jobs-main-1", "rails-jobs"].append({"name": name, "gauge": {"dataPoints": [{
                     "timeUnixNano": ts(base + minute * 60), "asInt": str(amount),
                     "attributes": attrs(**{"messaging.destination.name": queue}),
