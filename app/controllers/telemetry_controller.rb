@@ -20,6 +20,14 @@ class TelemetryController < ApplicationController
     render json: { spans: spans, deployment: telemetry.deployment_for(spans.first) }, status: spans.empty? ? :not_found : :ok
   end
 
+  def issues
+    render json: { issues: query.issues }
+  end
+
+  def uptime
+    render json: { checks: query.uptime }
+  end
+
   def connection
     now = Time.current
     render json: TelemetryQuery.new(@project, { "environment" => params[:environment], "from" => (now - 15.minutes).iso8601 }, now: now).connection

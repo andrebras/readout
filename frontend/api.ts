@@ -18,12 +18,15 @@ export type Span = Pick<Row, "occurred_at" | "service" | "version" | "route" | "
 export type Release = Pick<Row, "occurred_at" | "service" | "version" | "body" | "attributes">
 export type Sample = { bucket: number; version: string; requests: number; errors: number; throttled: number; p95: number | null }
 export type Runtime = { bucket: number; pod: string; name: string; bytes: number }
+export type RuntimeMetric = { bucket: number; pod: string; name: string; value: number }
 export type Job = { bucket: number; queue: string; name: string; value: number }
 export type Overview = {
-  series: Sample[]; deployments: Release[]; releases: string[]; services: string[]; memory: Runtime[]; jobs: Job[]
+  series: Sample[]; deployments: Release[]; releases: string[]; services: string[]; memory: Runtime[]; runtime: RuntimeMetric[]; jobs: Job[]
   from: string; to: string; source: string
 }
-export type Definition = { group: string; operator: "above" | "absent"; threshold: number; window: number; minimum_volume: number; filters: Filters }
+export type RuleMetric = "error_rate" | "throttle_rate" | "p95" | "gauge" | "uptime"
+export type Definition = { source?: "logs" | "metrics"; metric?: RuleMetric; metric_name?: string; metric_unit?: string; destination?: string | null;
+  group: string; operator: "above" | "below" | "absent"; threshold: number; window: number; minimum_volume: number; filters: Filters }
 export type Rule = { id: number; name: string; definition: Definition; enabled: boolean; status: string; evaluated_at: string | null }
 export type Evaluation = { end_at: string; status: string; volume: number; groups: { group: string; value: number; status: string }[] }
 

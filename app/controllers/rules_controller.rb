@@ -4,18 +4,19 @@ class RulesController < ApplicationController
   before_action :require_editor, only: %i[create update]
 
   def index
-    render json: { rules: @project.alert_rules.order(id: :desc).limit(100).map { |rule| present(rule) } }
+    render json: { rules: @project.alert_rules.order(id: :desc).limit(100).map { |rule| present(rule) },
+      destinations: destinations.keys.sort }
   end
 
   def preview
-    definition = LogRule.normalize(payload["definition"])
+    definition = RuleEvaluation.normalize(payload["definition"])
     at = payload["to"].present? ? Time.iso8601(payload["to"]) : Time.current
-    render json: { windows: LogRule.new(@project, definition).preview(at: at) }
+    render json: { windows: RuleEvaluation.build(@project, definition).preview(at: at) }
   end
 
   def create
     rule = AlertRule.transaction do
-      record = @project.alert_rules.create!(user: current_user, name: payload["name"], definition: LogRule.normalize(payload["definition"]))
+      record = @project.alert_rules.create!(user: current_user, name: payload["name"], definition: definition_for_save(payload["definition"]))
       audit!("alert_rule.created", record.id)
       record
     end
@@ -23,21 +24,44 @@ class RulesController < ApplicationController
   end
 
   def update
-    raise ArgumentError, "Choose whether the rule is enabled" unless [true, false].include?(payload["enabled"])
-
+    changes = payload
     rule = @project.alert_rules.find(params[:id])
+    if changes.key?("enabled") && ![ true, false ].include?(changes["enabled"])
+      raise ArgumentError, "Choose whether the rule is enabled"
+    end
+
     rule.with_lock do
-      enabled = payload["enabled"]
-      if enabled != rule.enabled
+      attributes = changes.slice("enabled", "name")
+      attributes["definition"] = definition_for_save(changes["definition"]) if changes.key?("definition")
+      rule.assign_attributes(attributes)
+      if rule.enabled_changed? || rule.definition_changed?
         rule.alert_states.delete_all
-        rule.update!(enabled: enabled, status: enabled ? "pending" : "disabled", evaluated_at: nil)
-        audit!(enabled ? "alert_rule.enabled" : "alert_rule.disabled", rule.id)
+        rule.alert_transitions.where(delivered_at: nil, cancelled_at: nil).update_all(cancelled_at: Time.current)
+        rule.assign_attributes(status: rule.enabled ? "pending" : "disabled", evaluated_at: nil)
+      end
+      if rule.changed?
+        rule.save!
+        audit!("alert_rule.updated", rule.id)
       end
     end
     render json: present(rule)
   end
 
   private
+
+  def destinations
+    @destinations ||= SlackDestinations.new.for_project(@project.id)
+  end
+
+  def definition_for_save(input)
+    definition = RuleEvaluation.normalize(input)
+    destination = input["destination"]
+    if destination.present? && !destinations.key?(destination)
+      raise ArgumentError, "Choose an available Slack destination"
+    end
+
+    definition.merge("destination" => destination.presence)
+  end
 
   def present(rule)
     rule.slice(:id, :name, :definition, :enabled, :status, :evaluated_at)

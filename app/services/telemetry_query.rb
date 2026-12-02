@@ -35,7 +35,7 @@ class TelemetryQuery
     rows = histograms.empty? ? span_series(query_filters, revisions, revision_bindings) : histogram_series(histograms)
     {
       series: rows, deployments: deployments, releases: releases, services: services,
-      memory: memory, jobs: jobs, from: start_at.iso8601, to: end_at.iso8601,
+      memory: memory, runtime: runtime, jobs: jobs, from: start_at.iso8601, to: end_at.iso8601,
       source: histograms.empty? ? "Observed HTTP spans · counts may reflect sampling" : "HTTP request metrics · estimated p95"
     }
   end
@@ -47,6 +47,32 @@ class TelemetryQuery
       SELECT occurred_at, received_at, event_id, service, version, route, pod, status, severity,
         name, body, trace_id, span_id, attributes FROM telemetry WHERE #{clause}
       ORDER BY #{order} DESC, event_id DESC LIMIT 150
+    SQL
+  end
+
+  def issues
+    clause, values = where(filters.slice("environment", "service", "version"), signal: nil)
+    @store.select(<<~SQL, values)
+      SELECT service, JSONExtractString(attributes, 'exception.type') AS type,
+        JSONExtractString(attributes, 'readout.exception.frame') AS frame,
+        uniqExact(if(trace_id = '', toString(event_id), trace_id)) AS occurrences,
+        min(occurred_at) AS first_seen, max(occurred_at) AS last_seen,
+        argMax(version, occurred_at) AS latest_version, argMax(body, occurred_at) AS message,
+        argMaxIf(trace_id, occurred_at, trace_id != '') AS sample_trace_id
+      FROM telemetry WHERE #{clause} AND signal IN ('logs', 'exception') AND type != ''
+      GROUP BY service, type, frame ORDER BY occurrences DESC, last_seen DESC LIMIT 100
+    SQL
+  end
+
+  def uptime
+    clause, values = where(filters.slice("environment"), signal: "metrics")
+    @store.select(<<~SQL, values)
+      SELECT toUnixTimestamp(toStartOfMinute(occurred_at)) AS bucket,
+        cutQueryStringAndFragment(JSONExtractString(attributes, 'http.url')) AS endpoint,
+        count() AS checks, sum(value) AS successes, argMax(status, occurred_at) AS status
+      FROM telemetry WHERE #{clause} AND name = 'httpcheck.status'
+        AND JSONExtractString(attributes, 'http.status_class') = '2xx' AND endpoint != ''
+      GROUP BY bucket, endpoint ORDER BY bucket ASC LIMIT 12000
     SQL
   end
 
@@ -126,6 +152,29 @@ class TelemetryQuery
     SQL
   end
 
+  def metric_values(definition)
+    scope = filters.slice(*MetricRule::FILTERS)
+    clause, values = where(scope, signal: "metrics")
+    grouping = { "all" => "'All matching data'", "service" => "service", "version" => "version", "pod" => "pod" }.fetch(definition.fetch("group"))
+    case definition.fetch("metric")
+    when "gauge"
+      @store.select(<<~SQL, values.merge(metric_name: definition.fetch("metric_name"), unit: definition.fetch("metric_unit"))).map do |row|
+        SELECT #{grouping} AS group_name, max(value) AS value, count() AS samples FROM telemetry WHERE #{clause}
+          AND name = {metric_name:String} AND JSONExtractString(attributes, 'readout.metric_type') = 'gauge'
+          AND JSONExtractString(attributes, 'unit') = {unit:String} GROUP BY group_name LIMIT 101
+      SQL
+        row.merge("samples" => row.fetch("samples").to_i)
+      end
+    when "uptime"
+      uptime.group_by { |row| row.fetch("endpoint") }.map do |endpoint, rows|
+        total = rows.sum { |row| row.fetch("checks").to_i }
+        { "group_name" => endpoint, "samples" => total, "value" => 100.0 * rows.sum { |row| row.fetch("successes").to_f } / total }
+      end
+    else
+      request_metric_values(clause, values, grouping, definition.fetch("metric"))
+    end
+  end
+
   def log_volume
     scope = filters.slice("environment", "service", "version")
     clause, values = where(scope, signal: "logs")
@@ -134,12 +183,34 @@ class TelemetryQuery
 
   private
 
-  def revision_filter(compare)
-    return ["", {}] if filters["version"].blank?
-    return [" AND version = {primary:String}", { primary: filters["version"] }] if compare.blank?
+  def request_metric_values(clause, values, grouping, metric)
+    rows = @store.select(<<~SQL, values)
+      SELECT #{grouping} AS group_name, status, metric_bounds, sum(metric_count) AS requests, sumForEach(metric_buckets) AS buckets
+      FROM telemetry WHERE #{clause} AND name = 'http.server.request.duration' AND status >= 100
+        AND JSONExtractString(attributes, 'readout.temporality') = '1'
+        AND JSONExtractString(attributes, 'unit') = 's'
+      GROUP BY group_name, status, metric_bounds LIMIT 12001
+    SQL
+    raise ArgumentError, "Choose a narrower rule scope" if rows.size > 12_000
 
-    [" AND version IN ({primary:String}, {comparison:String})",
-      { primary: filters["version"], comparison: string(compare, 120) }]
+    rows.group_by { |row| row.fetch("group_name") }.map do |name, samples|
+      summary = histogram_summary(samples)
+      total = summary.fetch(:requests)
+      value = case metric
+      when "p95" then summary[:p95]
+      when "error_rate" then 100.0 * summary.fetch(:errors) / total if total.positive?
+      when "throttle_rate" then 100.0 * summary.fetch(:throttled) / total if total.positive?
+      end
+      { "group_name" => name, "value" => value, "samples" => total }
+    end
+  end
+
+  def revision_filter(compare)
+    return [ "", {} ] if filters["version"].blank?
+    return [ " AND version = {primary:String}", { primary: filters["version"] } ] if compare.blank?
+
+    [ " AND version IN ({primary:String}, {comparison:String})",
+      { primary: filters["version"], comparison: string(compare, 120) } ]
   end
 
   def span_series(scope, revisions, bindings)
@@ -159,22 +230,26 @@ class TelemetryQuery
 
   def histogram_series(rows)
     rows.group_by { |row| row.values_at("bucket", "version") }.map do |(bucket, version), samples|
-      total = samples.sum { |row| row.fetch("requests").to_i }
-      errors = samples.sum { |row| row.fetch("status").to_i.between?(500, 599) ? row.fetch("requests").to_i : 0 }
-      throttled = samples.sum { |row| row.fetch("status").to_i == 429 ? row.fetch("requests").to_i : 0 }
-      groups = samples.group_by { |row| row.fetch("metric_bounds") }
-      # Mixing bucket layouts would make a combined percentile misleading.
-      p95 = if groups.one? && total.positive?
-        bounds = groups.keys.first
-        counts = Array.new(bounds.size + 1, 0)
-        samples.each { |row| row.fetch("buckets").each_with_index { |count, index| counts[index] += count.to_i } }
-        target = (0.95 * total).ceil
-        previous = 0
-        index = counts.index { |count| (previous += count) >= target }
-        bounds[index]&.*(1000) if index
-      end
-      { bucket: bucket, version: version, requests: total, errors: errors, throttled: throttled, p95: p95 }
+      { bucket: bucket, version: version }.merge(histogram_summary(samples))
     end
+  end
+
+  def histogram_summary(samples)
+    total = samples.sum { |row| row.fetch("requests").to_i }
+    errors = samples.sum { |row| row.fetch("status").to_i.between?(500, 599) ? row.fetch("requests").to_i : 0 }
+    throttled = samples.sum { |row| row.fetch("status").to_i == 429 ? row.fetch("requests").to_i : 0 }
+    groups = samples.group_by { |row| row.fetch("metric_bounds") }
+    # Mixing bucket layouts would make a combined percentile misleading.
+    p95 = if groups.one? && total.positive?
+      bounds = groups.keys.first
+      counts = Array.new(bounds.size + 1, 0)
+      samples.each { |row| row.fetch("buckets").each_with_index { |count, index| counts[index] += count.to_i } }
+      target = (0.95 * total).ceil
+      previous = 0
+      index = counts.index { |count| (previous += count) >= target }
+      bounds[index]&.*(1000) if index
+    end
+    { requests: total, errors: errors, throttled: throttled, p95: p95 }
   end
 
   def services
@@ -204,6 +279,17 @@ class TelemetryQuery
     SQL
   end
 
+  def runtime
+    clause, values = where(filters.slice("environment", "service", "version", "pod"), signal: "metrics")
+    @store.select(<<~SQL, values)
+      SELECT toUnixTimestamp(toStartOfMinute(occurred_at)) AS bucket, pod, name, max(value) AS value
+      FROM telemetry WHERE #{clause} AND pod != ''
+        AND name IN ('k8s.pod.cpu.usage', 'process.memory.usage', 'ruby.gc.heap.live_slots',
+          'ruby.gc.duration', 'k8s.container.restart_count', 'readout.k8s.container.oom.events')
+      GROUP BY bucket, pod, name ORDER BY bucket ASC LIMIT 12000
+    SQL
+  end
+
   def jobs
     scope = filters.slice("environment", "service", "version", "pod")
     clause, values = where(scope, signal: "metrics")
@@ -211,13 +297,14 @@ class TelemetryQuery
       SELECT toUnixTimestamp(toStartOfMinute(occurred_at)) AS bucket,
         JSONExtractString(attributes, 'messaging.destination.name') AS queue, name, max(value) AS value
       FROM telemetry WHERE #{clause}
-        AND name IN ('sidekiq.queue.size', 'sidekiq.queue.latency')
+        AND name IN ('sidekiq.queue.size', 'sidekiq.queue.latency', 'sidekiq.jobs.processed',
+          'sidekiq.jobs.failed', 'sidekiq.jobs.retried', 'sidekiq.job.duration.p95')
       GROUP BY bucket, queue, name ORDER BY bucket ASC LIMIT 12000
     SQL
   end
 
   def where(scope, signal:, live: false, use_time: true)
-    clauses = ["project_id = {project_id:UInt64}"]
+    clauses = [ "project_id = {project_id:UInt64}" ]
     values = { project_id: @project.id }
     if use_time
       time_column = live ? "received_at" : "occurred_at"
@@ -244,7 +331,7 @@ class TelemetryQuery
       clauses << "positionCaseInsensitiveUTF8(body, {text:String}) > 0"
       values[:text] = scope["text"]
     end
-    [clauses.join(" AND "), values]
+    [ clauses.join(" AND "), values ]
   end
 
   def parse_time(value)

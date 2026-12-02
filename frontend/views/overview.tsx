@@ -1,22 +1,22 @@
-import { ArrowRight, GitCommitHorizontal, ListFilter } from "lucide-react"
-import { timeLabel, timestamp, type Filters, type Overview, type Project } from "../api"
+import { ArrowRight, Bell, GitCommitHorizontal, ListFilter } from "lucide-react"
+import { timeLabel, timestamp, type Filters, type Overview, type Project, type RuleMetric } from "../api"
 import { Chart, chartColors, type Point, type Range, type Series } from "../chart"
 import { Field, Heading, Notice } from "./common"
 
 const charts = [
-  { title: "Server error rate", field: "errors", unit: "%", status: "5xx" },
-  { title: "Throttled requests", field: "throttled", unit: "%", status: "429" },
-  { title: "Request latency · p95", field: "p95", unit: " ms", status: "all" },
+  { title: "Server error rate", field: "errors", unit: "%", status: "5xx", metric: "error_rate" },
+  { title: "Throttled requests", field: "throttled", unit: "%", status: "429", metric: "throttle_rate" },
+  { title: "Request latency · p95", field: "p95", unit: " ms", status: "all", metric: "p95" },
   { title: "Request volume", field: "requests", unit: "", status: "all" }
 ] as const
 
 type OverviewProps = {
   project: Project; overview?: { data?: Overview; error?: string }; range: Range; filters: Filters; setFilters: (filters: Filters) => void
   compare: string; setCompare: (compare: string) => void; zoom: (range: Range) => void
-  investigate: (at: number, status: string) => void; openLogs: () => void
+  investigate: (at: number, status: string) => void; openLogs: () => void; onAlert?: (metric: RuleMetric) => void
 }
 
-export function OverviewPage({ project, overview, range, filters, setFilters, compare, setCompare, zoom, investigate, openLogs }: OverviewProps) {
+export function OverviewPage({ project, overview, range, filters, setFilters, compare, setCompare, zoom, investigate, openLogs, onAlert }: OverviewProps) {
   const data = overview?.data
   const sample = data?.series || []
   const releases = data?.releases || []
@@ -53,9 +53,22 @@ export function OverviewPage({ project, overview, range, filters, setFilters, co
     points: memory.filter(row => row.pod === pod && row.name === name).map(row => [Number(row.bucket) * 1000, Number(row.bytes) / 1024 ** 2]),
     color: chartColors[index], dashed: name.includes("limit")
   })))
+  const runtime = data?.runtime || []
+  const runtimeCharts = [
+    { key: "k8s.pod.cpu.usage", label: "Pod CPU usage", unit: " cores", scale: 1 },
+    { key: "process.memory.usage", label: "Process RSS", unit: " MiB", scale: 1024 ** 2 },
+    { key: "ruby.gc.heap.live_slots", label: "Ruby heap live slots", unit: "", scale: 1 },
+    { key: "ruby.gc.duration", label: "Ruby GC duration", unit: " s", scale: 1 },
+    { key: "k8s.container.restart_count", label: "Container restarts", unit: "", scale: 1 },
+    { key: "readout.k8s.container.oom.events", label: "Container OOM events", unit: "", scale: 1 }
+  ]
   const jobs = (data?.jobs || []).filter(row => row.queue)
   const queues = Array.from(new Set(jobs.map(row => row.queue))).slice(0, 5)
-  const queueCharts = [{ key: "size", label: "Sidekiq queue depth", unit: "" }, { key: "latency", label: "Oldest Sidekiq job", unit: " s" }]
+  const queueCharts = [
+    { key: "size", label: "Sidekiq queue depth", unit: "" }, { key: "latency", label: "Oldest Sidekiq job", unit: " s" },
+    { key: "processed", label: "Sidekiq jobs processed", unit: "/min" }, { key: "failed", label: "Sidekiq jobs failed", unit: "/min" },
+    { key: "retried", label: "Sidekiq jobs retried", unit: "/min" }, { key: "duration.p95", label: "Sidekiq job duration · p95", unit: " ms" }
+  ]
 
   return <>
     <Heading title="Service overview" detail={project.name} action={<button className="secondary" onClick={openLogs}><ListFilter size={16} /> Explore logs</button>} />
@@ -79,7 +92,7 @@ export function OverviewPage({ project, overview, range, filters, setFilters, co
     </div>
     {sample.length === 0 && overview?.data && <Notice>No HTTP request data arrived for this selection. Check the environment, service, and time range.</Notice>}
     {sample.length > 0 && <div className="chart-grid">{charts.map(config => <section key={config.field} className="panel chart-panel">
-      <div className="panel-heading"><h3>{config.title}</h3>{latest && <button className="text-button" onClick={() => investigate(latest * 1000, config.status)}>Recent logs <ArrowRight size={14} /></button>}</div>
+      <div className="panel-heading"><h3>{config.title}</h3><div className="actions">{"metric" in config && onAlert && <button className="icon-button" aria-label={`Create alert for ${config.title}`} onClick={() => onAlert(config.metric)}><Bell size={14} /></button>}{latest && <button className="text-button" onClick={() => investigate(latest * 1000, config.status)}>Recent logs <ArrowRight size={14} /></button>}</div></div>
       <Chart label={config.title} series={makeSeries(config.field)} markers={markers} range={range} unit={config.unit}
         onSelect={at => investigate(at, config.status)} onZoom={zoom} />
     </section>)}</div>}
@@ -87,7 +100,19 @@ export function OverviewPage({ project, overview, range, filters, setFilters, co
     {memorySeries.length > 0 && <section className="panel chart-panel runtime"><div className="panel-heading"><h3>Pod memory</h3></div>
       <div className="legend">{memorySeries.map(series => <span key={series.name}><i style={{ backgroundColor: series.color }} />{series.name}</span>)}</div>
       <Chart label="Pod working set and memory limit" series={memorySeries} markers={markers} range={range} unit=" MiB" onZoom={zoom} /></section>}
-    {jobs.length > 0 && <div className="chart-grid runtime">{queueCharts.map(config => {
+    {runtime.length > 0 && <div className="chart-grid runtime">{runtimeCharts.filter(config => runtime.some(row => row.name === config.key)).map(config => {
+      const rows = runtime.filter(row => row.name === config.key)
+      const series: Series[] = Array.from(new Set(rows.map(row => row.pod))).slice(0, 5).map((pod, index) => ({
+        name: pod, color: chartColors[index],
+        points: rows.filter(row => row.pod === pod).map(row => [Number(row.bucket) * 1000, Number(row.value) / config.scale])
+      }))
+      return <section className="panel chart-panel" key={config.key}>
+        <div className="panel-heading"><h3>{config.label}</h3></div>
+        <div className="legend">{series.map(item => <span key={item.name}><i style={{ backgroundColor: item.color }} />{item.name}</span>)}</div>
+        <Chart label={config.label} series={series} markers={markers} range={range} unit={config.unit} onZoom={zoom} />
+      </section>
+    })}</div>}
+    {jobs.length > 0 && <div className="chart-grid runtime">{queueCharts.filter(config => jobs.some(row => row.name.endsWith(config.key))).map(config => {
       const series: Series[] = queues.map((queue, index) => ({ name: queue, color: chartColors[index],
         points: jobs.filter(row => row.queue === queue && row.name.endsWith(config.key)).map(row => [Number(row.bucket) * 1000, Number(row.value)]) }))
       return <section className="panel chart-panel" key={config.key}><div className="panel-heading"><h3>{config.label}</h3></div>

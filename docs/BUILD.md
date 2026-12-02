@@ -1,23 +1,29 @@
-# Readout build
+# Readout release status
 
-## First release
+[Release PR](https://github.com/andrebras/readout/pull/1) contains the complete first release in reviewable commits. The pull request is the review and CI boundary.
 
-- [x] Add Rails, React, PostgreSQL, ClickHouse, and an OTLP Collector for local development.
-- [x] Implement the service overview, release comparison, log search, live tail, trace detail, and alert preview.
-- [x] Add workspace roles, project/environment ingestion credentials, and audit records for configuration changes.
-- [x] Add a synthetic Rails rollout, browser smoke scenario, and integration tests.
-- [x] Add the Kubernetes application chart, onboarding diagnostics, and project-specific user grants.
-- [x] Run the Compose and Chromium workflow in [GitHub Actions](https://github.com/andrebras/readout/actions).
+| Workflow | First release scope |
+| --- | --- |
+| Connect a project | Workspace users and project roles, project/environment ingestion keys, Collector setup and connection diagnostics |
+| Investigate a rollout | Traffic, HTTP 5xx and 429, latency, release comparison, deploy overlays, logs, Live Tail and correlated traces |
+| Investigate errors | Group OpenTelemetry exceptions by service, type and normalized application frame, with occurrence counts, release and trace evidence |
+| Investigate capacity | Pod memory and limit, CPU, RSS, Ruby heap and GC, container restarts and OOMs, Sidekiq queue age, backlog, failures, retries, throughput and duration |
+| Check uptime | OpenTelemetry HTTP probes, endpoint success and failure history, and availability alerts |
+| Configure alerts | Log count and absence, request-rate and latency thresholds, gauge and uptime rules, historical preview, editing, and project-scoped Slack destinations |
+| Run and verify | Docker Compose, Helm, synthetic demo, Rails integration and Chromium tests, code quality checks and dependency audits |
 
-The first release follows one incident through service health, telemetry, release attribution, and an alert. Readout currently owns the narrow log rule evaluator and calls the same definition for preview and live evaluation. Reconsider HyperDX after verifying a supported self-hosted integration for rule creation, querying, and preview. Deploying both in v0.1 would require another application state store.
+The Rails API owns the query and alert semantics. The same evaluator is used by the preview and background worker. OpenTelemetry Collector sends OTLP to the scoped ingress. ClickHouse stores telemetry, and PostgreSQL stores access and configuration.
 
-## After the local release
+## Readiness
 
-- [ ] Install on staging with real OIDC, a private Collector, and Rails web and worker telemetry.
-- [ ] Verify notification delivery and recovery in an approved Slack destination. See [staging verification](STAGING.md).
-- [ ] Prioritize structured exception grouping, external uptime, and broader worker and runtime charts against the staging replay.
-- [ ] Verify production ingest and query capacity, restore and rollback, alert parity, and isolation before taking over paging or onboarding a second company.
+- [x] Deliver the first investigation, alert and project onboarding workflows.
+- [x] Implement the remaining error, uptime, runtime and metric alert workflows.
+- [x] Add integrated release checks in [GitHub Actions](https://github.com/andrebras/readout/actions). The integration job enforces 70% line and 45% branch coverage for application Ruby code and uploads the report. The quality job runs RuboCop, ESLint, TypeScript, Brakeman, Ruby and npm dependency audits, and Helm validation.
 
-## Local verification
+## Deployment verification
 
-The application was exercised with Rails, Chromium, PostgreSQL, ClickHouse, and the OpenTelemetry Collector running as native processes. The demo ingested logs, traces, metrics, and deployment events through OTLP. The browser scenario covered the desktop overview, status filtering, Live Tail, trace and deployment correlation, historical preview, rule creation, and the mobile layout. The automated suite passed 9 tests and 63 assertions, including account isolation, restricted project access, ingestion scope, threshold boundaries, and one transition per alert state change. Helm lint and the Ruby and production JavaScript dependency audits also passed.
+- [ ] Install on the target staging environment and verify identity provider sign-in and real Rails web and worker telemetry.
+- [ ] Verify Slack firing and recovery in an approved staging destination.
+- [ ] Verify peak ingest and query capacity, restore and rollback, alert parity, and isolation before taking over production paging or onboarding a second company.
+
+The code and deployment verification are tracked separately because staging needs the target cluster, credentials, and production-like data. See [staging instructions](STAGING.md).

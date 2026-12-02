@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useState, type FormEvent } from "react"
 import { Activity, Code2, Plus, Shield } from "lucide-react"
 import { api, link, timeLabel, useResource, type Project, type Workspace } from "../api"
 import { Field, Heading, Notice } from "./common"
@@ -48,7 +48,6 @@ export function Setup({ workspace, project, canEdit, onProject, onTrace }: {
     } catch (reason) { setError(String((reason as Error).message)) }
     finally { setBusy(false) }
   }
-  useEffect(() => { setKey(undefined); setMessage(""); setError("") }, [project?.id])
   return <>
     <Heading title="Setup" detail={workspace.name} />
     {error && <Notice error>{error}</Notice>}{message && <Notice>{message}</Notice>}

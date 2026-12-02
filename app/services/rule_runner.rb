@@ -18,15 +18,19 @@ class RuleRunner
       next unless rule.enabled
       next if rule.evaluated_at && rule.evaluated_at >= @at
 
-      result = LogRule.new(rule.project, rule.definition).evaluate(at: @at)
+      result = RuleEvaluation.build(rule.project, rule.definition).evaluate(at: @at)
       if %w[ok firing].include?(result.fetch(:status))
         groups = result.fetch(:groups).index_by { |group| group.fetch(:group) }
-        rule.alert_states.where(status: "firing").pluck(:group_name).each do |name|
-          groups[name] ||= { group: name, status: "ok", value: 0 }
+        unless rule.definition["source"] == "metrics"
+          rule.alert_states.where(status: "firing").pluck(:group_name).each do |name|
+            groups[name] ||= { group: name, status: "ok", value: 0 }
+          end
         end
         groups.each_value { |group| write_state(rule, group) }
       end
-      rule.update!(status: result.fetch(:status), evaluated_at: @at)
+      status = result.fetch(:status)
+      status = "firing" if status == "ok" && rule.alert_states.exists?(status: "firing")
+      rule.update!(status: status, evaluated_at: @at)
     end
   end
 

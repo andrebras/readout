@@ -1,6 +1,9 @@
 name: readout
 x-readout: &readout
-  build: .
+  build:
+    context: .
+    args:
+      BUNDLE_WITHOUT: ""
   environment:
     RAILS_ENV: development
     DATABASE_URL: postgresql://readout:local-readout@postgres/readout_development
@@ -72,6 +75,19 @@ services:
     ports:
       - "127.0.0.1:4317:4317"
       - "127.0.0.1:4318:4318"
+    depends_on:
+      readout:
+        condition: service_healthy
+
+  uptime:
+    image: otel/opentelemetry-collector-contrib:0.137.0
+    environment:
+      READOUT_UPTIME_URL: http://readout:3000/up
+      READOUT_OTLP_ENDPOINT: http://readout:3000
+      READOUT_INGEST_TOKEN: ro_local_demo_collector_only_5Fe8R3N7tK2
+    command: ["--config=/etc/otelcol-contrib/uptime.yaml"]
+    volumes:
+      - ./infra/collector-uptime.yml:/etc/otelcol-contrib/uptime.yaml:ro
     depends_on:
       readout:
         condition: service_healthy

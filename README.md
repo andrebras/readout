@@ -1,6 +1,6 @@
 # Readout
 
-OpenTelemetry observability for Rails teams. Investigate request health, compare releases, follow structured logs, open the matching trace, and turn a log search into an alert.
+OpenTelemetry observability for Rails teams. Compare releases, follow logs into traces and grouped exceptions, watch pod and Sidekiq health, and preview log, metric and uptime alerts.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ docker compose up --build --wait
 python3 script/sample_telemetry.py
 ```
 
-Open [Readout on localhost](http://127.0.0.1:3000) and choose **Open demo workspace**. The sample contains a canary that throttles requests and raises server errors on a subset of routes. Open **Logs**, select **429**, open a matching log and its trace, then use **Create alert** to preview a rule. The demo endpoints bind to loopback.
+Open [Readout on localhost](http://127.0.0.1:3000) and choose **Open demo workspace**. The sample contains a canary that throttles requests and raises server errors on a subset of routes. Open **Logs**, select **429**, open a matching log and its trace, then use **Create alert** to preview a rule. The demo also runs a local HTTP probe. The demo endpoints bind to loopback.
 
 ## Connect a service
 

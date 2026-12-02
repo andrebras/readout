@@ -15,6 +15,8 @@ Rails.application.routes.draw do
     post "workspaces/:workspace_id/projects", to: "projects#create"
     scope "projects/:project_id" do
       get "overview", to: "telemetry#overview"
+      get "issues", to: "telemetry#issues"
+      get "uptime", to: "telemetry#uptime"
       get "connection", to: "telemetry#connection"
       get "access", to: "projects#access"
       patch "access", to: "projects#update_access"

@@ -4,7 +4,7 @@ class IngestController < ActionController::API
   def create
     key = IngestKey.authenticate(request.authorization)
     return render json: { code: 16, message: "Invalid ingestion credential" }, status: :unauthorized unless key
-    unless request.media_type == "application/json" && request.headers["Content-Encoding"].to_s.in?(["", "identity"])
+    unless request.media_type == "application/json" && request.headers["Content-Encoding"].to_s.in?([ "", "identity" ])
       return render json: { code: 3, message: "The ingestion gateway accepts uncompressed OTLP/HTTP JSON" }, status: :unsupported_media_type
     end
 

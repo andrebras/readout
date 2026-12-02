@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
-import { Bell, CircleDot, Clock3, LayoutDashboard, ListFilter, LogOut, Rocket, Settings } from "lucide-react"
-import { defaults, link, useResource, type Definition, type Filters, type Overview, type Session } from "./api"
+import { Activity, Bell, Bug, CircleDot, Clock3, LayoutDashboard, ListFilter, LogOut, Rocket, Settings } from "lucide-react"
+import { defaults, link, useResource, type Definition, type Filters, type Overview, type RuleMetric, type Session } from "./api"
 import type { Range } from "./chart"
 import { Notice } from "./views/common"
+import { Issues, Uptime } from "./views/health"
 import { Logs } from "./views/logs"
 import { OverviewPage } from "./views/overview"
 import { Deployments, TraceDrawer } from "./views/releases"
@@ -13,8 +14,10 @@ import "./style.css"
 
 const tabs = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "issues", label: "Errors", icon: Bug },
   { id: "logs", label: "Logs", icon: ListFilter },
   { id: "releases", label: "Deployments", icon: Rocket },
+  { id: "uptime", label: "Uptime", icon: Activity },
   { id: "rules", label: "Alert rules", icon: Bell },
   { id: "settings", label: "Setup", icon: Settings }
 ] as const
@@ -35,7 +38,7 @@ function App() {
   const [compare, setCompare] = useState(initial.get("compare") || "")
   const [trace, setTrace] = useState(initial.get("trace") || "")
   const [ruleDraft, setRuleDraft] = useState<Definition>()
-  const [now, setNow] = useState(Date.now())
+  const [now, setNow] = useState(() => Date.now())
 
   const workspaces = session?.data?.workspaces || []
   const preferredWorkspace = workspaces.find(item => item.id === workspaceId || (!workspaceId && item.projects.some(project => project.id === projectId))) || workspaces[0]
@@ -77,6 +80,12 @@ function App() {
   function openRule() {
     navigate("rules")
     setRuleDraft({ group: "all", operator: "above", threshold: 10, minimum_volume: 0, window: 5, filters })
+  }
+
+  function openMetricAlert(metric: RuleMetric) {
+    navigate("rules")
+    setRuleDraft({ source: "metrics", metric, operator: metric === "uptime" ? "below" : "above",
+      threshold: metric === "uptime" ? 99 : metric === "p95" ? 500 : 5, minimum_volume: 1, group: "all", window: 5, filters })
   }
 
   const overviewUrl = project && (tab === "overview" || tab === "releases")
@@ -129,13 +138,16 @@ function App() {
         {preferredWorkspace && !project && tab !== "settings" && <Notice>No projects yet. <button onClick={() => navigate("settings")}>Open setup</button></Notice>}
         {project && tab === "overview" && <OverviewPage project={project} overview={overview} range={range || relative}
           filters={filters} setFilters={setFilters} compare={compare} setCompare={setCompare} zoom={setRange} investigate={investigate}
-          openLogs={() => navigate("logs")} />}
+          openLogs={() => navigate("logs")} onAlert={canEdit ? openMetricAlert : undefined} />}
+        {project && tab === "issues" && <Issues project={project} scope={scope} openTrace={setTrace} />}
+        {project && tab === "uptime" && <Uptime project={project} scope={scope} range={range || relative}
+          onAlert={canEdit ? () => openMetricAlert("uptime") : undefined} />}
         {project && tab === "logs" && <Logs project={project} scope={scope} filters={filters} setFilters={setFilters} canEdit={canEdit}
           openTrace={setTrace} openRule={openRule} />}
         {project && tab === "releases" && <Deployments project={project} releases={overview?.data?.deployments || []}
           error={overview?.error} loading={!overview} onSelect={version => { setFilters({ ...filters, version }); navigate("overview") }} />}
         {project && tab === "rules" && <Rules project={project} canEdit={canEdit} initialDraft={ruleDraft} scope={scope} />}
-        {preferredWorkspace && tab === "settings" && <Setup workspace={preferredWorkspace} project={project} canEdit={canEdit}
+        {preferredWorkspace && tab === "settings" && <Setup key={project?.id ?? preferredWorkspace.id} workspace={preferredWorkspace} project={project} canEdit={canEdit}
           onTrace={(id, environment) => { setFilters({ ...filters, environment }); setTrace(id) }}
           onProject={id => { switchProject(id); setRefresh(previous => previous + 1) }} />}
       </div>

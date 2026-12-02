@@ -30,7 +30,7 @@ class ProjectsController < ApplicationController
 
   def update_access
     restricted = payload["restricted"]
-    raise ArgumentError, "Choose a project visibility policy" unless [true, false].include?(restricted)
+    raise ArgumentError, "Choose a project visibility policy" unless [ true, false ].include?(restricted)
 
     @project.with_lock do
       if @project.restricted != restricted
@@ -43,7 +43,7 @@ class ProjectsController < ApplicationController
 
   def update_grant
     role = payload["role"]
-    raise ArgumentError, "Choose a project role" unless [nil, "viewer", "editor"].include?(role)
+    raise ArgumentError, "Choose a project role" unless [ nil, "viewer", "editor" ].include?(role)
 
     membership = @project.workspace.memberships.find_by!(user_id: params[:user_id])
     raise ArgumentError, "Workspace administrators retain access to all projects" if membership.role == "admin"

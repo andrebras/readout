@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_02_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_030000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -32,7 +32,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_010000) do
     t.bigint "alert_rule_id", null: false
     t.string "group_name", null: false
     t.string "status", null: false
-    t.integer "value", null: false
+    t.float "value", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["alert_rule_id", "group_name"], name: "index_alert_states_on_alert_rule_id_and_group_name", unique: true
@@ -43,11 +43,12 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_010000) do
     t.bigint "alert_rule_id", null: false
     t.string "group_name", null: false
     t.string "status", null: false
-    t.integer "value", null: false
+    t.float "value", null: false
     t.datetime "delivered_at"
     t.integer "attempts", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "cancelled_at"
     t.index ["alert_rule_id"], name: "index_alert_transitions_on_alert_rule_id"
   end
 
@@ -91,7 +92,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_02_010000) do
     t.index ["membership_id"], name: "index_project_grants_on_membership_id"
     t.index ["project_id", "membership_id"], name: "index_project_grants_on_project_id_and_membership_id", unique: true
     t.index ["project_id"], name: "index_project_grants_on_project_id"
-    t.check_constraint "role::text = ANY (ARRAY['viewer'::character varying, 'editor'::character varying]::text[])", name: "project_grant_role"
+    t.check_constraint "role::text = ANY (ARRAY['viewer'::character varying::text, 'editor'::character varying::text])", name: "project_grant_role"
   end
 
   create_table "projects", force: :cascade do |t|

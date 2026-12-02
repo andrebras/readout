@@ -8,6 +8,7 @@ class OtlpBatch
   }.freeze
   PRIVATE_ATTRIBUTE = /password|secret|token|authorization|cookie|headers?|query|request\.body|response\.body|db\.(statement|query\.text)|email/i
   MAX_ROWS = 5_000
+  NO_RECORDED_VALUE = 1
 
   attr_reader :rows
 
@@ -25,7 +26,7 @@ class OtlpBatch
         entries(scope, record_key).each do |record|
           case signal
           when "logs" then append { log_row(resource_attributes: attributes, record: record) }
-          when "traces" then append { span_row(resource_attributes: attributes, record: record) }
+          when "traces" then add_span(attributes, record)
           when "metrics" then add_metric(attributes, record)
           end
         end
@@ -77,11 +78,36 @@ class OtlpBatch
     attributes = unpack_attributes(record["attributes"])
     name = limited(record["eventName"].presence || attributes["event.name"], 160)
     signal = name == "deployment.completed" ? "deployment" : "logs"
+    fingerprint_exception(attributes) if attributes["exception.type"].present?
     common(resource_attributes, attributes, record["timeUnixNano"].presence || record["observedTimeUnixNano"].presence, signal).merge(
       name: name, severity: limited(record["severityText"], 30),
       body: limited(any_value(record["body"]), 4_000), trace_id: hex_id(record["traceId"], 32),
       span_id: hex_id(record["spanId"], 16)
     )
+  end
+
+  def add_span(resource, record)
+    append { span_row(resource_attributes: resource, record: record) }
+    entries(record, "events").each do |event|
+      next unless event["name"] == "exception"
+
+      attributes = unpack_attributes(event["attributes"])
+      next if attributes["exception.type"].blank?
+
+      fingerprint_exception(attributes)
+      append do
+        common(resource, attributes, event["timeUnixNano"].presence || record["startTimeUnixNano"], "exception").merge(
+          name: "exception", severity: "ERROR", body: limited(attributes["exception.message"], 500),
+          trace_id: hex_id(record["traceId"], 32), span_id: hex_id(record["spanId"], 16)
+        )
+      end
+    end
+  end
+
+  def fingerprint_exception(attributes)
+    trace = attributes.delete("exception.stacktrace").to_s
+    frame = trace[%r{(?:^|/|\s)(app/[a-zA-Z0-9_/.]+\.rb)(?::[0-9]+)?}, 1]
+    attributes["readout.exception.frame"] = limited(frame, 180)
   end
 
   def span_row(resource_attributes:, record:)
@@ -114,6 +140,8 @@ class OtlpBatch
     end
 
     entries(metric[metric_type], "dataPoints").each do |point|
+      next if (point["flags"].to_i & NO_RECORDED_VALUE).positive?
+
       append { metric_row(resource, metric, metric_type, point) }
     end
   end
@@ -153,8 +181,20 @@ class OtlpBatch
       key = limited(item["key"], 120)
       next if key.empty? || key.match?(PRIVATE_ATTRIBUTE)
 
-      attributes[key] = limited(any_value(item["value"]), 500)
+      value = limited(any_value(item["value"]), key == "exception.stacktrace" ? 4_000 : 500)
+      value = safe_url(value) if %w[http.url url.full].include?(key)
+      attributes[key] = value
     end
+  end
+
+  def safe_url(value)
+    uri = URI.parse(value)
+    return "" unless uri.is_a?(URI::HTTP) && uri.host.present?
+
+    uri.user = uri.password = uri.query = uri.fragment = nil
+    uri.to_s
+  rescue URI::InvalidURIError, URI::InvalidComponentError
+    ""
   end
 
   def any_value(value)
