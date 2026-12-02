@@ -3,11 +3,24 @@ class TelemetryQuery
   MAX_RANGE = 24.hours
   ALLOWED_FILTERS = %w[environment service version route pod severity event text status].freeze
 
+  LOG_GROUPS = { "all" => "'All matching logs'", "service" => "service", "route" => "route",
+    "version" => "version", "pod" => "pod", "event" => "name" }.freeze
+  METRIC_GROUPS = { "all" => "'All matching data'", "service" => "service", "version" => "version", "pod" => "pod" }.freeze
+  HTTP_HISTOGRAM = <<~SQL.squish.freeze
+    name = 'http.server.request.duration' AND status >= 100
+    AND JSONExtractString(attributes, 'readout.temporality') = '1'
+    AND JSONExtractString(attributes, 'unit') = 's'
+  SQL
+  GAUGE = "name = {metric_name:String} AND JSONExtractString(attributes, 'readout.metric_type') = 'gauge' AND JSONExtractString(attributes, 'unit') = {unit:String}".freeze
+  ENDPOINT = "cutQueryStringAndFragment(JSONExtractString(attributes, 'http.url'))".freeze
+  UPTIME = "name = 'httpcheck.status' AND JSONExtractString(attributes, 'http.status_class') = '2xx' AND #{ENDPOINT} != ''".freeze
+
   attr_reader :start_at, :end_at, :filters
 
-  def initialize(project, input, now: Time.current, store: Clickhouse.new)
+  def initialize(project, input, now: Time.current, store: Clickhouse.new, received_by: nil)
     @project = project
     @store = store
+    @received_by = received_by
     @filters = ALLOWED_FILTERS.index_with { |key| string(input[key], 220) }
     @filters["status"] = "all" if filters["status"].empty?
     raise ArgumentError, "Choose a supported status filter" unless STATUS.include?(filters["status"])
@@ -25,9 +38,7 @@ class TelemetryQuery
       SELECT toUnixTimestamp(toStartOfMinute(occurred_at)) AS bucket, version, status, metric_bounds,
         sum(metric_count) AS requests, sumForEach(metric_buckets) AS buckets
       FROM telemetry WHERE #{metric_clause}#{revisions}
-        AND name = 'http.server.request.duration' AND status >= 100
-        AND JSONExtractString(attributes, 'readout.temporality') = '1'
-        AND JSONExtractString(attributes, 'unit') = 's'
+        AND #{HTTP_HISTOGRAM}
       GROUP BY bucket, version, status, metric_bounds ORDER BY bucket ASC LIMIT 12001
     SQL
     raise ArgumentError, "Choose a narrower time range or a specific service" if histograms.size > 12_000
@@ -46,9 +57,7 @@ class TelemetryQuery
       SELECT service, route, version, status, metric_bounds,
         sum(metric_count) AS requests, sumForEach(metric_buckets) AS buckets
       FROM telemetry WHERE #{clause} AND version IN ({candidate:String}, {baseline:String}) AND route != ''
-        AND name = 'http.server.request.duration' AND status >= 100
-        AND JSONExtractString(attributes, 'readout.temporality') = '1'
-        AND JSONExtractString(attributes, 'unit') = 's'
+        AND #{HTTP_HISTOGRAM}
       GROUP BY service, route, version, status, metric_bounds LIMIT 12001
     SQL
     raise ArgumentError, "Choose a narrower time range or a specific service" if rows.size > 12_000
@@ -110,10 +119,9 @@ class TelemetryQuery
     clause, values = where(filters.slice("environment"), signal: "metrics")
     @store.select(<<~SQL, values)
       SELECT toUnixTimestamp(toStartOfMinute(occurred_at)) AS bucket,
-        cutQueryStringAndFragment(JSONExtractString(attributes, 'http.url')) AS endpoint,
+        #{ENDPOINT} AS endpoint,
         count() AS checks, sum(value) AS successes, argMax(status, occurred_at) AS status
-      FROM telemetry WHERE #{clause} AND name = 'httpcheck.status'
-        AND JSONExtractString(attributes, 'http.status_class') = '2xx' AND endpoint != ''
+      FROM telemetry WHERE #{clause} AND #{UPTIME}
       GROUP BY bucket, endpoint ORDER BY bucket ASC LIMIT 12000
     SQL
   end
@@ -185,8 +193,7 @@ class TelemetryQuery
   end
 
   def alert_counts(group)
-    grouping = { "all" => "'All matching logs'", "service" => "service", "route" => "route",
-                 "version" => "version", "pod" => "pod", "event" => "name" }.fetch(group)
+    grouping = LOG_GROUPS.fetch(group)
     clause, values = where(filters, signal: "logs")
     @store.select(<<~SQL, values)
       SELECT #{grouping} AS group_name, count() AS value FROM telemetry
@@ -197,13 +204,12 @@ class TelemetryQuery
   def metric_values(definition)
     scope = filters.slice(*MetricRule::FILTERS)
     clause, values = where(scope, signal: "metrics")
-    grouping = { "all" => "'All matching data'", "service" => "service", "version" => "version", "pod" => "pod" }.fetch(definition.fetch("group"))
+    grouping = METRIC_GROUPS.fetch(definition.fetch("group"))
     case definition.fetch("metric")
     when "gauge"
       @store.select(<<~SQL, values.merge(metric_name: definition.fetch("metric_name"), unit: definition.fetch("metric_unit"))).map do |row|
         SELECT #{grouping} AS group_name, max(value) AS value, count() AS samples FROM telemetry WHERE #{clause}
-          AND name = {metric_name:String} AND JSONExtractString(attributes, 'readout.metric_type') = 'gauge'
-          AND JSONExtractString(attributes, 'unit') = {unit:String} GROUP BY group_name LIMIT 101
+          AND #{GAUGE} GROUP BY group_name LIMIT 101
       SQL
         row.merge("samples" => row.fetch("samples").to_i)
       end
@@ -228,9 +234,7 @@ class TelemetryQuery
   def request_metric_values(clause, values, grouping, metric)
     rows = @store.select(<<~SQL, values)
       SELECT #{grouping} AS group_name, status, metric_bounds, sum(metric_count) AS requests, sumForEach(metric_buckets) AS buckets
-      FROM telemetry WHERE #{clause} AND name = 'http.server.request.duration' AND status >= 100
-        AND JSONExtractString(attributes, 'readout.temporality') = '1'
-        AND JSONExtractString(attributes, 'unit') = 's'
+      FROM telemetry WHERE #{clause} AND #{HTTP_HISTOGRAM}
       GROUP BY group_name, status, metric_bounds LIMIT 12001
     SQL
     raise ArgumentError, "Choose a narrower rule scope" if rows.size > 12_000
@@ -356,6 +360,10 @@ class TelemetryQuery
     if signal
       clauses << "signal = {signal:String}"
       values[:signal] = signal
+    end
+    if @received_by
+      clauses << "received_at <= fromUnixTimestamp64Milli({received_by:Int64})"
+      values[:received_by] = (@received_by.to_r * 1000).to_i
     end
     %w[environment service version route pod severity event].each do |key|
       next if scope[key].blank?

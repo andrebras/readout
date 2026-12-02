@@ -25,6 +25,8 @@ Rails.application.routes.draw do
       get "traces/:trace_id", to: "telemetry#trace"
       get "regressions", to: "telemetry#regressions"
       get "releases", to: "telemetry#releases"
+      get "alert_events", to: "alert_events#index"
+      get "alert_events/:id", to: "alert_events#show"
       get "rules", to: "rules#index"
       post "rules/preview", to: "rules#preview"
       post "rules", to: "rules#create"

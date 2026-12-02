@@ -30,9 +30,9 @@ class RuleEvaluation
 
   private
 
-  def telemetry(at, now)
+  def telemetry(at, now, received_by)
     input = @definition.fetch("filters").merge("from" => (at - @definition.fetch("window").minutes).iso8601, "to" => at.iso8601)
-    TelemetryQuery.new(@project, input, now: now, store: @store)
+    TelemetryQuery.new(@project, input, now: now, store: @store, received_by: received_by)
   end
 
   def outcome(rows, volume)

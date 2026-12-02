@@ -28,8 +28,8 @@ class MetricRule < RuleEvaluation
       "metric_name" => name, "metric_unit" => unit, "filters" => filters.slice(*FILTERS) }
   end
 
-  def evaluate(at:, now: Time.current)
-    rows = telemetry(at, now).metric_values(@definition)
+  def evaluate(at:, now: Time.current, received_by: nil)
+    rows = telemetry(at, now, received_by).metric_values(@definition)
     volume = rows.sum { |row| row.fetch("samples") }
     eligible = rows.select { |row| row["value"] && row.fetch("samples") >= @definition.fetch("minimum_volume") }
     return no_data(volume) if eligible.empty?

@@ -31,8 +31,8 @@ class LogRule < RuleEvaluation
       "minimum_volume" => minimum_volume, "filters" => filters }
   end
 
-  def evaluate(at:, now: Time.current)
-    query = telemetry(at, now)
+  def evaluate(at:, now: Time.current, received_by: nil)
+    query = telemetry(at, now, received_by)
     minimum = @definition.fetch("minimum_volume")
     volume = query.log_volume
     return no_data(volume) if volume.zero? || volume < minimum
