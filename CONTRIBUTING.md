@@ -21,7 +21,7 @@ Open [Readout on localhost](http://127.0.0.1:3000) and select **Open demo worksp
 
 `bin/ci` runs every check in one command, the same ones as CI (continuous integration, the [GitHub Actions workflow](.github/workflows/ci.yml) that runs on every pull request). Run it, and make sure it passes, before you open a pull request. The workflow file stays the source of truth if the two ever differ.
 
-It has two groups. `bin/ci quality` runs the fast checks: Ruby and frontend style, TypeScript types, the Zeitwerk autoloading check, security audits, and the Helm chart. `bin/ci integration` starts the Compose stack and runs the Rails tests with their coverage minimum and the Chromium workflow against the demo.
+It has two groups. `bin/ci quality` runs the fast checks: Ruby, frontend and Python style, TypeScript types, the Zeitwerk autoloading check, security audits, and the Helm chart. `bin/ci integration` starts the Compose stack and runs the Rails tests with their coverage minimum and the Chromium workflow against the demo.
 
 You need:
 
@@ -29,11 +29,14 @@ You need:
 - Node 24.
 - [Helm](https://helm.sh/docs/intro/install/).
 - Docker with Compose.
-- Python 3 with Playwright: `python3 -m pip install playwright==1.56.0 && python3 -m playwright install chromium`. Set `PYTHON` if Playwright lives in another Python, such as a virtual environment.
+- Python 3. `bin/ci quality` installs Ruff, the pinned Python linter and formatter from [`requirements-dev.txt`](requirements-dev.txt), into a local `.venv` folder.
+- For `bin/ci integration`, Playwright in Python 3: `python3 -m pip install playwright==1.56.0 && python3 -m playwright install chromium`. Set `PYTHON` if Playwright lives in another Python, such as a virtual environment.
 
 The integration checks run as a separate Compose project on ports 13000, 14317 and 14318, so you can keep the demo running. They print service logs on failure, always stop their stack, and leave the Ruby coverage report in `coverage/`.
 
 To run one check on its own, use its command, for example `bin/rubocop`, `bin/brakeman`, `npm run lint` or `npm run typecheck`.
+
+Two tools fix formatting for you. Prettier formats the frontend and the configuration files: run `npm run format`. Ruff formats the Python scripts in `script/`: run `.venv/bin/ruff format script` after `bin/ci quality` has installed it. CI fails when a file is not formatted.
 
 ## Send a change
 

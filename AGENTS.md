@@ -26,7 +26,7 @@ docs/              release tracker (BUILD.md) and staging guide (STAGING.md)
 
 - `docker compose up --build --wait`, then `python3 script/sample_telemetry.py`: run the demo at http://127.0.0.1:3000.
 - `bin/ci`: run every check that CI (continuous integration) runs. It must pass before a pull request is opened.
-- Single checks: `npm run lint`, `npm run typecheck`, `bin/rubocop`, `bin/brakeman --no-pager`. `bin/ci quality` runs only the fast checks, and `bin/ci integration` runs the Compose stack with the Rails and browser tests ([CONTRIBUTING.md](CONTRIBUTING.md#check-your-change)).
+- Single checks: `npm run lint`, `npm run typecheck`, `npm run format:check`, `.venv/bin/ruff check script`, `bin/rubocop`, `bin/brakeman --no-pager`. Fix formatting with `npm run format` (Prettier) and `.venv/bin/ruff format script` (Ruff, installed by `bin/ci quality`). `bin/ci quality` runs only the fast checks, and `bin/ci integration` runs the Compose stack with the Rails and browser tests ([CONTRIBUTING.md](CONTRIBUTING.md#check-your-change)).
 
 ## Rules that matter here
 
