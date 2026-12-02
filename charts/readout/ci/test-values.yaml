@@ -1,0 +1,3 @@
+image: example.invalid/readout:test
+existingSecret: readout-ci
+host: readout.example.invalid

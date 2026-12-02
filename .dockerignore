@@ -1,0 +1,10 @@
+.git
+.bundle
+.env*
+node_modules
+public/assets
+tmp
+log
+vendor
+coverage
+.rubocop_cache

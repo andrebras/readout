@@ -1,0 +1,38 @@
+receivers:
+  httpcheck:
+    collection_interval: 30s
+    targets:
+      - endpoint: ${env:READOUT_UPTIME_URL}
+        method: GET
+        timeout: 5s
+    metrics:
+      httpcheck.duration:
+        enabled: false
+      httpcheck.error:
+        enabled: false
+
+processors:
+  transform/probe:
+    error_mode: ignore
+    metric_statements:
+      - set(datapoint.attributes["http.url"], ExtractPatterns(datapoint.attributes["http.url"], "^(?P<endpoint>https?://[^?#]+)")["endpoint"]) where datapoint.attributes["http.url"] != nil
+
+exporters:
+  otlphttp/readout:
+    endpoint: ${env:READOUT_OTLP_ENDPOINT}
+    headers:
+      Authorization: "Bearer ${env:READOUT_INGEST_TOKEN}"
+    encoding: json
+    compression: none
+    timeout: 8s
+
+service:
+  telemetry:
+    metrics:
+      level: none
+      readers: []
+  pipelines:
+    metrics:
+      receivers: [httpcheck]
+      processors: [transform/probe]
+      exporters: [otlphttp/readout]

@@ -1,0 +1,15 @@
+replicas: 2
+image: ""
+existingSecret: ""
+host: ""
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 768Mi
+worker:
+  enabled: true
+  schedule: "* * * * *"
+migration:
+  enabled: true
