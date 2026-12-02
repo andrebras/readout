@@ -19,53 +19,21 @@ Open [Readout on localhost](http://127.0.0.1:3000) and select **Open demo worksp
 
 ## Check your change
 
-`bin/ci` runs every check below in one command, the same ones as CI (continuous integration, the [GitHub Actions workflow](.github/workflows/ci.yml) that runs on every pull request). Run it, and make sure it passes, before you open a pull request. The workflow file stays the source of truth if the two ever differ.
+`bin/ci` runs every check in one command, the same ones as CI (continuous integration, the [GitHub Actions workflow](.github/workflows/ci.yml) that runs on every pull request). Run it, and make sure it passes, before you open a pull request. The workflow file stays the source of truth if the two ever differ.
 
-To run one check on its own: for frontend changes, use Node 24 and run:
+It has two groups. `bin/ci quality` runs the fast checks: Ruby and frontend style, TypeScript types, the Zeitwerk autoloading check, security audits, and the Helm chart. `bin/ci integration` starts the Compose stack and runs the Rails tests with their coverage minimum and the Chromium workflow against the demo.
 
-```sh
-npm ci
-npm run lint
-npm run typecheck
-npm run build
-```
+You need:
 
-For Ruby changes, use the Ruby version in [`.ruby-version`](.ruby-version).
+- The Ruby version in [`.ruby-version`](.ruby-version), with `bundle install` done.
+- Node 24.
+- [Helm](https://helm.sh/docs/intro/install/).
+- Docker with Compose.
+- Python 3 with Playwright: `python3 -m pip install playwright==1.56.0 && python3 -m playwright install chromium`. Set `PYTHON` if Playwright lives in another Python, such as a virtual environment.
 
-```sh
-bundle install
-bundle exec rubocop
-bundle exec brakeman --no-pager
-bundle exec bundler-audit check --update
-```
+The integration checks run as a separate Compose project on ports 13000, 14317 and 14318, so you can keep the demo running. They print service logs on failure, always stop their stack, and leave the Ruby coverage report in `coverage/`.
 
-For changes to the Helm chart in `charts/readout`, run:
-
-```sh
-helm lint charts/readout -f charts/readout/ci/test-values.yaml
-helm template readout charts/readout -f charts/readout/ci/test-values.yaml >/dev/null
-```
-
-Run the integration suite against a fresh local demo stack with a dedicated test database in PostgreSQL and ClickHouse:
-
-```sh
-docker compose up --build --wait
-sed 's/IF NOT EXISTS readout/IF NOT EXISTS readout_test/g' infra/clickhouse.sql |
-  docker compose exec -T clickhouse clickhouse-client --user readout --password local-readout --multiquery
-
-docker compose exec -T \
-  -e RAILS_ENV=test \
-  -e DATABASE_URL=postgresql://readout:local-readout@postgres/readout_test \
-  readout bin/rails db:prepare
-
-docker compose exec -T \
-  -e RAILS_ENV=test \
-  -e DATABASE_URL=postgresql://readout:local-readout@postgres/readout_test \
-  -e READOUT_CLICKHOUSE_TEST=1 \
-  readout bundle exec ruby test/readout_test.rb
-```
-
-The Ruby tests report line and branch coverage. CI also runs the Chromium workflow, which exercises the demo through its normal UI.
+To run one check on its own, use its command, for example `bin/rubocop`, `bin/brakeman`, `npm run lint` or `npm run typecheck`.
 
 ## Send a change
 

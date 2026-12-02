@@ -12,6 +12,15 @@
 | Configure alerts | Log count and absence, HTTP rate and latency thresholds, gauges, uptime, historical preview, edit, firing and recovery, and project-scoped Slack routing | Sample events in previews, alert-level mute and reminders, test delivery, and visible delivery state. Add log rates, distinct counts, and numeric aggregations when rollout cases require them. |
 | Run and verify | Docker Compose, Helm, synthetic demo, Rails integration and Chromium checks, and code-quality and dependency audits | Real-data acceptance, load and failover verification, and the two-backend OTLP portability check |
 
+## Continuous integration
+
+`bin/ci` is the one command for CI, locally and on GitHub Actions. It has two groups, and `bin/ci quality` or `bin/ci integration` runs only one of them.
+
+- **quality** runs RuboCop, Brakeman, bundler-audit, the Zeitwerk autoloading check, frontend lint, TypeScript, `npm audit` for production packages, and `helm lint` and `helm template` on the chart.
+- **integration** runs `bin/integration`. It starts the Compose stack, runs the Rails tests with the coverage minimum against a separate test database, copies the report to `coverage/`, and drives the demo in Chromium. The stack always stops and its volumes are removed at the end.
+
+Locally, `bin/integration` runs as its own Compose project (`readout-ci`) on ports 13000, 14317 and 14318, so it never touches a running demo or its data. A missing tool (Node, Helm, Docker, Python or Playwright) fails the run with an install hint. The GitHub `quality` job runs `bin/ci quality`. The `integration` job runs `bin/integration` directly, because that job does not set up Ruby.
+
 ## Deployment verification
 
 - [ ] Install on the target staging environment and verify identity provider sign-in and real Rails web and worker telemetry.

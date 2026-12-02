@@ -75,6 +75,6 @@ Start with Compose for evaluation. For a shared installation, see the [Helm and 
 
 ## Contributing and support
 
-Open a [GitHub issue](https://github.com/andrebras/readout/issues) for a bug or feature proposal. Include the Readout revision and a minimal example using synthetic or redacted telemetry. See [Contributing](CONTRIBUTING.md) for local checks and pull requests, and the [changelog](CHANGELOG.md) for notable changes. Coding agents should read [AGENTS.md](AGENTS.md). Report security problems privately, as [SECURITY.md](SECURITY.md) explains, never in a public issue.
+Open a [GitHub issue](https://github.com/andrebras/readout/issues) for a bug or feature proposal. Include the Readout revision and a minimal example using synthetic or redacted telemetry. Run `bin/ci` before opening a pull request: it runs the same checks as GitHub Actions. See [Contributing](CONTRIBUTING.md) for what it needs and how it runs, and the [changelog](CHANGELOG.md) for notable changes. Coding agents should read [AGENTS.md](AGENTS.md). Report security problems privately, as [SECURITY.md](SECURITY.md) explains, never in a public issue.
 
 Readout is licensed under the [MIT License](LICENSE).
