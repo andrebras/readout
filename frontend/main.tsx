@@ -24,6 +24,7 @@ import {
 } from "./api"
 import type { Range } from "./chart"
 import { Notice } from "./views/common"
+import { AlertEvidenceDrawer, AlertHistory } from "./views/alert_history"
 import { Issues, Uptime } from "./views/health"
 import { Logs } from "./views/logs"
 import { OverviewPage } from "./views/overview"
@@ -60,6 +61,7 @@ function App() {
   })
   const [duration, setDuration] = useState(60)
   const [compare, setCompare] = useState(initial.get("compare") || "")
+  const [alert, setAlert] = useState(initial.get("alert")?.match(/^\d+$/)?.[0] || "")
   const [trace, setTrace] = useState(initial.get("trace") || "")
   const [ruleDraft, setRuleDraft] = useState<Definition>()
   const [now, setNow] = useState(() => Date.now())
@@ -78,15 +80,16 @@ function App() {
   useEffect(() => {
     if (!project) return
     const params = new URLSearchParams()
-    const values = { project: String(project.id), view: tab, ...filters, ...range, compare, trace }
+    const values = { project: String(project.id), view: tab, ...filters, ...range, compare, trace, alert }
     Object.entries(values).forEach(([key, value]) => {
       if (value) params.set(key, value)
     })
     history.replaceState(null, "", `?${params}`)
-  }, [project, tab, filters, range, compare, trace])
+  }, [project, tab, filters, range, compare, trace, alert])
 
   function navigate(next: Tab) {
     setTab(next)
+    setAlert("")
     setTrace("")
     if (next !== "rules") setRuleDraft(undefined)
   }
@@ -316,7 +319,10 @@ function App() {
             />
           )}
           {project && tab === "rules" && (
-            <Rules project={project} canEdit={canEdit} initialDraft={ruleDraft} scope={scope} />
+            <>
+              <Rules project={project} canEdit={canEdit} initialDraft={ruleDraft} scope={scope} />
+              <AlertHistory project={project} onOpen={setAlert} />
+            </>
           )}
           {preferredWorkspace && tab === "settings" && (
             <Setup
@@ -336,6 +342,23 @@ function App() {
           )}
         </div>
       </main>
+      {project && alert && (
+        <AlertEvidenceDrawer
+          project={project}
+          id={alert}
+          close={() => setAlert("")}
+          openTrace={(id, environment) => {
+            setAlert("")
+            setFilters({ ...filters, environment })
+            setTrace(id)
+          }}
+          openLogs={({ from, to, ...selected }) => {
+            if (from && to) setRange({ from, to })
+            setFilters({ ...defaults, ...selected, environment: selected.environment || "" })
+            navigate("logs")
+          }}
+        />
+      )}
       {project && trace && (
         <TraceDrawer project={project} environment={filters.environment} trace={trace} close={() => setTrace("")} />
       )}

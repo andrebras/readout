@@ -9,7 +9,7 @@
 | Investigate errors | Exceptions grouped by service, type, and normalized application frame, with first and last occurrence and trace evidence | Mute and resolve controls |
 | Investigate runtime and workers | Pod working set and limit, CPU usage, RSS, Ruby heap and GC, restarts and OOM events, and Sidekiq queue-level metrics | CPU throttling and job-class drilldowns |
 | Check uptime | OpenTelemetry HTTP probe input, endpoint history, and availability alerts | Verify probes and ingestion from an independent network in staging |
-| Configure alerts | Log count and absence, HTTP rate and latency thresholds, gauges, uptime, historical preview, edit, firing and recovery, and project-scoped Slack routing | Sample events in previews, alert-level mute and reminders, test delivery, and visible delivery state. Add log rates, distinct counts, and numeric aggregations when rollout cases require them. |
+| Configure alerts | Log count and absence, HTTP rate and latency thresholds, gauges, uptime, historical preview, edit, firing and recovery, alert history with captured evidence and delivery outcomes, and project-scoped Slack routing | Sample events in previews, alert-level mute and reminders, test delivery, and delivery tests. Add log rates, distinct counts, and numeric aggregations when rollout cases require them. |
 | Run and verify | Docker Compose, Helm, synthetic demo, Rails integration and Chromium checks, and code-quality and dependency audits | Real-data acceptance, load and failover verification, and the two-backend OTLP portability check |
 
 ## Continuous integration
@@ -33,3 +33,7 @@ See [staging instructions](STAGING.md).
 ## Release comparison
 
 Open **Deployments** and investigate a release to compare it with the most recent earlier deployment visible for the same service. You can also choose two releases in **Overview**. Readout compares the same environment and time range using HTTP request histograms. Each route needs at least 20 requests on both releases. It highlights rises of at least one percentage point in server errors when they account for at least two additional errors, latency rises of at least 25% and 50 milliseconds at p95, and increases in throttling separately. Error groups are compared within the window, with a seven-day lookback for previously seen errors.
+
+## Alert evidence
+
+Open **Alert rules → Alert history** to inspect a firing or recovery event. Slack notifications link to the same event. Readout records the original rule, evaluated value, group and time window. It saves references to up to five sampled records per signal for the evaluated group. HTTP metric alerts can include related request traces for context. Log and metric records retain the normal ClickHouse expiration period, so the alert summary can outlast its samples.

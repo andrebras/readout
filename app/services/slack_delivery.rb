@@ -30,16 +30,13 @@ class SlackDelivery
   def deliver(event, target)
     rule = event.alert_rule
     base = ENV["READOUT_PUBLIC_URL"].to_s.delete_suffix("/")
-    metric = rule.definition["metric"]
-    view = metric == "uptime" ? "uptime" : metric ? "overview" : "logs"
-    filters = rule.definition.fetch("filters").merge("project" => rule.project_id, "view" => view,
-      "from" => (event.created_at - (rule.definition.fetch("window") + 1).minutes).iso8601,
-      "to" => event.created_at.iso8601)
-    link = base.present? ? "\n#{base}/?#{URI.encode_www_form(filters)}" : ""
+    definition = event.evidence&.fetch("definition") || rule.definition
+    metric = definition["metric"]
+    link = base.present? ? "\n#{base}/?project=#{rule.project_id}&view=rules&alert=#{event.id}" : ""
     status = event.status == "firing" ? "Firing" : "Recovered"
-    unit = { "p95" => "ms", "gauge" => rule.definition["metric_unit"] }.fetch(metric, metric ? "%" : "events")
+    unit = { "p95" => "ms", "gauge" => definition["metric_unit"] }.fetch(metric, metric ? "%" : "events")
     value = metric ? event.value.round(3) : event.value.to_i
-    text = "#{status} · #{escape(rule.name)}\n#{escape(event.group_name)} · #{value} #{escape(unit)}#{link}"
+    text = "#{status} · #{escape(event.evidence&.fetch("rule_name") || rule.name)}\n#{escape(event.group_name)} · #{value} #{escape(unit)}#{link}"
     request = Net::HTTP::Post.new(target)
     request["Content-Type"] = "application/json"
     request.body = { text: text, mrkdwn: false, unfurl_links: false }.to_json

@@ -6,6 +6,8 @@ Notable changes to Readout are listed here, newest first. The format follows [Ke
 
 ### Added
 
+- Alert history records firing and recovery windows, evaluation inputs and evidence samples. Slack includes a link to the original event.
+
 - Release findings highlight routes with more errors, slower requests, or more throttling, and link newly observed and returning error groups to traces.
 
 - The first working application: OTLP (OpenTelemetry Protocol) ingestion of logs, metrics and traces; release comparison, log search, Live Tail, trace waterfalls and grouped exceptions; runtime, worker and uptime views; alert rules with historical preview and project-scoped Slack delivery; workspaces, restricted projects and ingestion credentials; and a Docker Compose demo and a Helm chart. ([#1](https://github.com/andrebras/readout/pull/1))
