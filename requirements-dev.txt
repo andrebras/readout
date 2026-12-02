@@ -1,0 +1,2 @@
+# Python development tools for script/. bin/ci installs them into .venv.
+ruff==0.17.6

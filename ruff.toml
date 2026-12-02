@@ -1,0 +1,19 @@
+# Ruff lints and formats the Python helpers in script/.
+# The integration checks run them with Python 3.12.
+target-version = "py312"
+# The same width as Prettier uses for the frontend.
+line-length = 120
+# Worktrees under .claude/ are other copies of this repository.
+extend-exclude = [".claude"]
+
+[lint]
+# pycodestyle, pyflakes, isort, bugbear, pyupgrade, simplify, flake8-bandit, ruff's own
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "S", "RUF"]
+# ruff format already wraps long lines; what it cannot wrap is a long string, which is fine.
+ignore = ["E501"]
+
+[lint.per-file-ignores]
+# The scripts send synthetic telemetry to an endpoint the operator passes on the command
+# line (S310), pick random demo values that need no cryptographic strength (S311), and
+# the browser smoke test checks its results with assert (S101).
+"script/*" = ["S101", "S310", "S311"]

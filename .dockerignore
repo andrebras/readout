@@ -8,3 +8,4 @@ log
 vendor
 coverage
 .rubocop_cache
+.venv
