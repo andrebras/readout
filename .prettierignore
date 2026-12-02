@@ -1,0 +1,17 @@
+package-lock.json
+*.d.ts
+# Prettier covers the frontend and the configuration files, not prose.
+*.md
+# Helm templates are Go templates that only look like YAML.
+charts/readout/templates/
+# Worktrees under .claude/ are other copies of this repository.
+.claude/
+# Rails code, generated files and local tool folders.
+app/
+coverage/
+db/
+log/
+public/
+tmp/
+vendor/
+.venv/

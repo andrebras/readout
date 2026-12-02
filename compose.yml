@@ -44,7 +44,11 @@ services:
       - ./infra/clickhouse.sql:/docker-entrypoint-initdb.d/01-readout.sql:ro
       - ./infra/clickhouse-local.xml:/etc/clickhouse-server/config.d/readout-local.xml:ro
     healthcheck:
-      test: ["CMD-SHELL", "clickhouse-client --user readout --password local-readout --query 'EXISTS TABLE readout.telemetry' | grep -q '^1$'"]
+      test:
+        [
+          "CMD-SHELL",
+          "clickhouse-client --user readout --password local-readout --query 'EXISTS TABLE readout.telemetry' | grep -q '^1$'",
+        ]
       interval: 4s
       timeout: 3s
       retries: 25
@@ -54,7 +58,14 @@ services:
       - "127.0.0.1:${READOUT_HTTP_PORT:-3000}:3000"
     command: ["sh", "-ec", "bin/rails db:prepare db:seed && exec bundle exec puma -b tcp://0.0.0.0:3000"]
     healthcheck:
-      test: ["CMD", "ruby", "-rnet/http", "-e", "abort unless Net::HTTP.get_response(URI('http://127.0.0.1:3000/up')).is_a?(Net::HTTPSuccess)"]
+      test:
+        [
+          "CMD",
+          "ruby",
+          "-rnet/http",
+          "-e",
+          "abort unless Net::HTTP.get_response(URI('http://127.0.0.1:3000/up')).is_a?(Net::HTTPSuccess)",
+        ]
       interval: 5s
       timeout: 3s
       retries: 25

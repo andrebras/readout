@@ -23,8 +23,16 @@ CI.run do
     if tool?("npm", "Install Node 24, for example with 'brew install node@24'")
       step "Setup: Frontend packages", "npm ci --no-audit --no-fund"
       step "Style: Frontend lint", "npm run lint"
+      step "Style: Prettier", "npm run format:check"
       step "Types: TypeScript", "npm run typecheck"
       step "Security: npm audit (production, high)", "npm audit --omit=dev --audit-level=high"
+    end
+
+    if tool?("python3", "Install Python 3, for example with 'brew install python'")
+      # Installs the pinned tools from requirements-dev.txt into .venv; pip skips them when already there.
+      step "Setup: Python tools", "python3 -m venv .venv && .venv/bin/pip install --quiet --disable-pip-version-check -r requirements-dev.txt"
+      step "Style: Python lint (Ruff)", ".venv/bin/ruff check script"
+      step "Style: Python format (Ruff)", ".venv/bin/ruff format --check script"
     end
 
     if tool?("helm", "Install Helm, for example with 'brew install helm'")
