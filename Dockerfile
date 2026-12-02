@@ -25,7 +25,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libpq5 ca-certi
 COPY --from=gems /usr/local/bundle /usr/local/bundle
 COPY --chown=readout:readout . .
 COPY --from=frontend --chown=readout:readout /app/public/assets /app/public/assets
-RUN mkdir -p tmp/pids log && chown -R readout:readout tmp log
+RUN mkdir -p tmp/pids log coverage && chown -R readout:readout tmp log coverage
 USER readout
 EXPOSE 3000
 CMD ["bundle", "exec", "puma", "-b", "tcp://0.0.0.0:3000"]
