@@ -2,7 +2,7 @@ name: Readout CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "codex/validate-alert-evidence"]
 
 permissions:
   contents: read
