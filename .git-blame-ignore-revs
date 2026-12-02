@@ -1,0 +1,6 @@
+# Commits that only reformat code. GitHub skips them in blame views; locally run
+# git config blame.ignoreRevsFile .git-blame-ignore-revs
+# Use full commit hashes. A rebase or squash merge changes them, so update this file then.
+
+# Reformat the frontend, configuration files and scripts (Prettier and Ruff)
+1b9fae96f395e0c0d13e263f2edd4ef6bef938d6
