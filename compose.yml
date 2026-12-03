@@ -33,7 +33,7 @@ services:
     volumes:
       - postgres:/var/lib/postgresql/data
   clickhouse:
-    image: clickhouse/clickhouse-server:25.8.12.129
+    image: clickhouse/clickhouse-server:26.11.5.8
     environment:
       CLICKHOUSE_USER: readout
       CLICKHOUSE_PASSWORD: local-readout
