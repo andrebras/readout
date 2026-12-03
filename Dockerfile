@@ -6,7 +6,7 @@ COPY tsconfig.json vite.config.js ./
 COPY frontend ./frontend
 RUN npm run build
 
-FROM ruby:4.0.0-slim-bookworm AS gems
+FROM ruby:4.0.10-slim-bookworm AS gems
 WORKDIR /app
 ARG BUNDLE_WITHOUT=development:test
 ENV BUNDLE_DEPLOYMENT=1 BUNDLE_PATH=/usr/local/bundle BUNDLE_WITHOUT=${BUNDLE_WITHOUT}
@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
 COPY Gemfile Gemfile.lock ./
 RUN bundle install && rm -rf /usr/local/bundle/ruby/*/cache
 
-FROM ruby:4.0.0-slim-bookworm
+FROM ruby:4.0.10-slim-bookworm
 WORKDIR /app
 ARG BUNDLE_WITHOUT=development:test
 ENV BUNDLE_DEPLOYMENT=1 BUNDLE_PATH=/usr/local/bundle BUNDLE_WITHOUT=${BUNDLE_WITHOUT}
